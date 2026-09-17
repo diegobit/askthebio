@@ -3,7 +3,7 @@ from typing import Type
 
 from pydantic import BaseModel
 import requests
-from browser_use import Controller, ActionResult
+from browser_use import Tools, ActionResult
 
 from .base_customization import BaseCustomization
 
@@ -36,10 +36,8 @@ class CodeRepo(BaseCustomization):
         """)
 
     @staticmethod
-    def controller() -> Controller:
-        return Controller(
-            output_model=CodeRepoResult
-        )
+    def tools() -> Tools:
+        return Tools()
 
     @staticmethod
     def result_class() -> Type[BaseModel]:
@@ -48,16 +46,16 @@ class CodeRepo(BaseCustomization):
 
 class GitHub(CodeRepo):
     @staticmethod
-    def controller() -> Controller:
-        controller = CodeRepo.controller()
+    def tools() -> Tools:
+        tools = CodeRepo.tools()
 
-        @controller.registry.action('Get GitHub code summary')
+        @tools.action(description='Get GitHub code summary')
         def get_github_code(repo_url: str) -> ActionResult:
             uithub_url = to_uithub_url(repo_url)
             response = requests.get(uithub_url)
             return ActionResult(extracted_content=response.text, include_in_memory=False)
 
-        return controller
+        return tools
 
 
 # Result classes

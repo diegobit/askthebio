@@ -17,7 +17,7 @@ Crawler that spins up multiple Chrome sessions and uses `browser-use` agents to 
   ```
 
 ## What it does
-- Copies your Chrome profile into per-port temp directories, launches multiple remote-debugging Chrome instances, and pools them for parallel crawling (`src/crawl.py`).
+- Copies your Chrome profile into temp directories, launches Chrome instances managed by `browser-use`, and pools them for parallel crawling (`src/crawl.py`).
 - Picks site-specific agent customizations under `src/customizations/` (GitHub, Hugging Face, LinkedIn, X, generic websites) to drive the browser and extract structured data models defined there.
 - Writes aggregated outputs to `out/<slugified-name>.json` and `out/<slugified-name>.md`; per-site artifacts (and optional conversation logs when `verbose=True`) land in `out/<site>/`.
 

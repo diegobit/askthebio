@@ -2,7 +2,7 @@ import inspect
 from typing import Type
 
 from pydantic import BaseModel
-from browser_use import Controller
+from browser_use import Tools
 
 from .base_customization import BaseCustomization
 
@@ -30,10 +30,8 @@ class Linkedin(BaseCustomization):
         """)
 
     @staticmethod
-    def controller() -> Controller:
-        return Controller(
-            output_model=LinkedinResult
-        )
+    def tools() -> Tools:
+        return Tools()
 
     @staticmethod
     def result_class() -> Type[BaseModel]:

@@ -2,7 +2,7 @@ import os
 from pydantic import BaseModel
 from typing import Type
 
-from browser_use import Controller
+from browser_use import Tools
 
 
 class BaseCustomization():
@@ -24,8 +24,8 @@ class BaseCustomization():
         raise NotImplementedError
 
     @staticmethod
-    def controller(*args, **kwargs) -> Controller:
-        raise NotImplementedError
+    def tools(*args, **kwargs) -> Tools:
+        return Tools()
 
     @staticmethod
     def result_class(*args, **kwargs) -> Type[BaseModel]:

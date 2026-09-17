@@ -1,5 +1,6 @@
 import pytest
 import requests
+from browser_use import Tools
 from src.customizations import (
     CodeRepo,
     CodeRepoResult,
@@ -137,3 +138,17 @@ def test_customization_result_class_validates_minimal_fixture(customization_cls)
     data = fixtures[model_cls]
     validated = model_cls.model_validate(data)
     assert validated is not None
+
+
+@pytest.mark.parametrize(
+    "customization_cls",
+    [CodeRepo, GitHub, HuggingFace, Linkedin, Website, X],
+)
+def test_customization_tools_instantiation(customization_cls):
+    tools = customization_cls.tools()
+    assert isinstance(tools, Tools)
+
+
+def test_github_custom_tool_registered():
+    tools = GitHub.tools()
+    assert "get_github_code" in tools.registry.registry.actions
