@@ -1,4 +1,5 @@
 import { buildSystemPrompt } from "./prompt";
+import { normalizeMessages, truncateMessages, toGeminiContents } from "./messages";
 
 const LOG_TTL_SECONDS = 60 * 60 * 24 * 90; // ~90 days
 const LOG_ENABLE_FLAG = "true";
@@ -10,11 +11,10 @@ export default {
     if (pathname !== "/chat") return cors(new Response("Not found", { status: 404 }));
     if (req.method !== "POST") return cors(new Response("Use POST", { status: 405 }));
 
-    // --- Rate limit (IP-based) ---
     const rateLimiters = [
       env?.IP_LIMITER_BURST,
       env?.IP_LIMITER_MINUTE,
-      env?.IP_LIMITER, // backward compatibility if only one limiter is configured
+      env?.IP_LIMITER,
     ].filter((l: any) => l?.limit);
 
     if (rateLimiters.length > 0) {
@@ -33,7 +33,25 @@ export default {
       }
     }
 
-    // --- Load context from R2 ---
+    let body: any = {};
+    try { body = await req.json(); } catch {}
+
+    const parsed = normalizeMessages(body);
+    if (!parsed.ok) {
+      return cors(new Response(JSON.stringify({ error: parsed.error }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      }));
+    }
+
+    const truncated = truncateMessages(parsed.messages, 20);
+    if (truncated.length === 0) {
+      return cors(new Response(JSON.stringify({ error: "empty_prompt" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      }));
+    }
+
     const contextKey = env.CONTEXT_KEY ?? "diego-giorgini-y4tfirbg/latest/extraction.md";
     const obj = await env.R2.get(contextKey);
     const contextText = obj ? await obj.text() : "(no context found)";
@@ -44,10 +62,6 @@ export default {
     const personName = env.PERSON_NAME ?? "Diego Giorgini";
     const systemPrompt = buildSystemPrompt(personName, contextSnippet);
 
-    // --- Read user input ---
-    let body: any = {};
-    try { body = await req.json(); } catch {}
-    const prompt = body.prompt ?? "";
     const envMaxTokens = Number(env.MAX_OUTPUT_TOKENS);
     const defaultMaxTokens = Number.isFinite(envMaxTokens) && envMaxTokens > 0 ? envMaxTokens : 4096;
     const requestedMaxTokens = Number(body.max_tokens);
@@ -55,11 +69,13 @@ export default {
       ? requestedMaxTokens
       : defaultMaxTokens;
 
-    // --- Call Gemini (stream) ---
     const model = env.GEMINI_MODEL ?? env.MODEL ?? "gemini-3.1-flash-lite-preview";
     const url = new URL(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent`);
     url.searchParams.set("key", env.GOOGLE_API_KEY);
     url.searchParams.set("alt", "sse");
+
+    const contents = toGeminiContents(truncated);
+    const latestUserText = truncated[truncated.length - 1].content;
 
     const upstream = await fetch(url.toString(), {
       method: "POST",
@@ -69,7 +85,7 @@ export default {
       },
       body: JSON.stringify({
         systemInstruction: { role: "system", parts: [{ text: systemPrompt }] },
-        contents: [{ role: "user", parts: [{ text: prompt }]}],
+        contents,
         generationConfig: {
           temperature: body.temperature ?? 0.7,
           maxOutputTokens
@@ -85,7 +101,6 @@ export default {
 
     const upstreamBody = upstream.body as ReadableStream<Uint8Array>;
 
-    // --- Log input/output to KV (best-effort) ---
     const shouldLog = String(env.LOG_GEMINI_IO ?? "").toLowerCase() === LOG_ENABLE_FLAG && !!env.LOGS_KV;
     let responseStream: ReadableStream = upstreamBody;
 
@@ -95,10 +110,11 @@ export default {
       responseStream = clientStream;
       const logPromise = collectAssistantText(logStream)
         .then((assistantText) => logGeminiIo(kv, {
-          userText: prompt,
+          userText: latestUserText,
           assistantText,
           model,
           contextVersion,
+          messageCount: truncated.length,
         }))
         .catch(() => {});
       ctx?.waitUntil?.(logPromise);
@@ -174,7 +190,13 @@ function extractTextFromEvent(eventChunk: string): string {
   return collected;
 }
 
-async function logGeminiIo(kv: KVNamespace, data: { userText: string; assistantText: string; model: string; contextVersion: string | null }) {
+async function logGeminiIo(kv: KVNamespace, data: {
+  userText: string;
+  assistantText: string;
+  model: string;
+  contextVersion: string | null;
+  messageCount: number;
+}) {
   const key = buildLogKey();
   const payload = {
     timestamp: new Date().toISOString(),
@@ -182,6 +204,7 @@ async function logGeminiIo(kv: KVNamespace, data: { userText: string; assistantT
     assistantText: data.assistantText ?? "",
     model: data.model ?? "",
     contextVersion: data.contextVersion ?? undefined,
+    messageCount: data.messageCount,
   };
 
   try {

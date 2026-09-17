@@ -32,7 +32,7 @@ describe('Worker /chat API', () => {
 		expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
 	});
 
-	it('handles POST /chat with prompt and streams Gemini response', async () => {
+	it('handles POST /chat with prompt alias and streams Gemini response', async () => {
 		let capturedPath = '';
 		let capturedBody: any = null;
 
@@ -73,7 +73,7 @@ describe('Worker /chat API', () => {
 		expect(capturedBody.systemInstruction.parts[0].text).toContain('Diego Giorgini is a software engineer.');
 	});
 
-	it('does not throw on malformed JSON body and sends empty prompt to Gemini', async () => {
+	it('handles multi-turn POST /chat and sends user, model, user contents to Gemini', async () => {
 		let capturedBody: any = null;
 
 		fetchMock
@@ -86,18 +86,67 @@ describe('Worker /chat API', () => {
 					return true;
 				},
 			})
-			.reply(200, 'data: {"candidates":[{"content":{"parts":[{"text":"Hello"}]}}]}\n\n', {
+			.reply(200, 'data: {"candidates":[{"content":{"parts":[{"text":"Turn 2 answer."}]}}]}\n\n', {
 				headers: { 'Content-Type': 'text/event-stream' },
 			});
 
 		const res = await SELF.fetch('https://example.com/chat', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: '{ malformed json',
+			body: JSON.stringify({
+				messages: [
+					{ role: 'user', content: 'Who is Diego?' },
+					{ role: 'assistant', content: 'Diego is an engineer.' },
+					{ role: 'user', content: 'What does he do?' },
+				],
+			}),
 		});
 
 		expect(res.status).toBe(200);
-		expect(capturedBody.contents[0].parts[0].text).toBe('');
+		const text = await res.text();
+		expect(text).toContain('Turn 2 answer.');
+
+		expect(capturedBody.contents).toEqual([
+			{ role: 'user', parts: [{ text: 'Who is Diego?' }] },
+			{ role: 'model', parts: [{ text: 'Diego is an engineer.' }] },
+			{ role: 'user', parts: [{ text: 'What does he do?' }] },
+		]);
+	});
+
+	it('returns 400 empty_prompt on empty body, {}, and { prompt: "" } without calling Gemini', async () => {
+		for (const body of ['', '{}', JSON.stringify({ prompt: '' }), JSON.stringify({ prompt: '   ' })]) {
+			const res = await SELF.fetch('https://example.com/chat', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body,
+			});
+
+			expect(res.status).toBe(400);
+			expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+			const data = (await res.json()) as { error: string };
+			expect(data.error).toBe('empty_prompt');
+		}
+	});
+
+	it('returns 400 invalid_messages on invalid messages array without calling Gemini', async () => {
+		const invalidPayloads = [
+			{ messages: [{ role: 'assistant', content: 'x' }] },
+			{ messages: [{ role: 'user', content: '' }] },
+			{ messages: [{ role: 'user', content: '   ' }] },
+		];
+
+		for (const payload of invalidPayloads) {
+			const res = await SELF.fetch('https://example.com/chat', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(payload),
+			});
+
+			expect(res.status).toBe(400);
+			expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+			const data = (await res.json()) as { error: string };
+			expect(data.error).toBe('invalid_messages');
+		}
 	});
 
 	// Gap: vitest-pool-workers/Miniflare does not mock IP_LIMITER_* bindings from wrangler.toml ratelimits.
