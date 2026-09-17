@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Input } from "@/components/ui/input";
 import { appConfig } from "@/lib/app-config";
+import { extractTextFromPayload, mergeSseText } from "@/lib/sse-text";
 import { cn } from "@/lib/utils";
 
 const markdownComponents: Components = {
@@ -129,27 +130,7 @@ const ChatView = () => {
 
       const emitText = (text: string) => {
         if (!text) return;
-
-        let nextText = text;
-
-        if (!liveText) {
-          nextText = text;
-        } else if (text.startsWith(liveText)) {
-          nextText = text;
-        } else if (liveText.includes(text)) {
-          nextText = liveText;
-        } else {
-          let overlap = 0;
-          const maxOverlap = Math.min(liveText.length, text.length);
-          for (let i = maxOverlap; i > 0; i--) {
-            if (text.startsWith(liveText.slice(-i))) {
-              overlap = i;
-              break;
-            }
-          }
-          nextText = `${liveText}${text.slice(overlap)}`;
-        }
-
+        const nextText = mergeSseText(liveText, text);
         if (nextText === liveText) {
           return;
         }
@@ -158,46 +139,8 @@ const ChatView = () => {
         setResponseText(nextText);
       };
 
-      const extractTextFromPayload = (payload: unknown): string => {
-        if (!payload) return "";
-
-        if (typeof payload === "string") {
-          return payload;
-        }
-
-        if (Array.isArray(payload)) {
-          return payload.map(extractTextFromPayload).join("");
-        }
-
-        if (typeof payload === "object") {
-          const record = payload as Record<string, unknown>;
-
-          if (typeof record.text === "string") {
-            return record.text;
-          }
-
-          if (Array.isArray(record.parts)) {
-            return record.parts.map(extractTextFromPayload).join("");
-          }
-
-          if (record.content) {
-            return extractTextFromPayload(record.content);
-          }
-
-          if (Array.isArray(record.candidates)) {
-            return record.candidates.map(extractTextFromPayload).join("");
-          }
-
-          if (record.delta) {
-            return extractTextFromPayload(record.delta);
-          }
-        }
-
-        return "";
-      };
-
       const parseAndEmit = (rawPayload: string): boolean => {
-        let payload = pendingPayload ? pendingPayload + rawPayload : rawPayload;
+        const payload = pendingPayload ? pendingPayload + rawPayload : rawPayload;
         pendingPayload = "";
 
         try {
@@ -357,8 +300,9 @@ const ChatView = () => {
           </div>
 
           {/* Chat Input */}
-          <form onSubmit={handleSubmit} className="relative">
+          <form onSubmit={handleSubmit} className="relative" data-testid="chat-form">
             <Input
+              data-testid="prompt-input"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder={`Ask me anything about ${appConfig.personaFirstName}.`}
@@ -375,7 +319,7 @@ const ChatView = () => {
 
           {/* Error State */}
           {error && (
-            <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/40 text-destructive text-left font-serif">
+            <div data-testid="chat-error" className="p-4 rounded-xl bg-destructive/10 border border-destructive/40 text-destructive text-left font-serif">
               {error}
             </div>
           )}
@@ -399,7 +343,7 @@ const ChatView = () => {
 
           {/* Response */}
           {responseText && !error && (
-            <div className="p-6 rounded-3xl bg-white/85 dark:bg-gray-800/75 backdrop-blur-sm border border-border text-left" >
+            <div data-testid="chat-response" className="p-6 rounded-3xl bg-white/85 dark:bg-gray-800/75 backdrop-blur-sm border border-border text-left" >
               <div className="space-y-4 text-lg leading-relaxed text-black/80 dark:text-white/80 font-sans">
                 <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents} skipHtml>
                   {responseText}
