@@ -40,6 +40,9 @@ const Privacy = () => {
                   short-term logging).
                 </li>
                 <li>
+                  For follow-up questions, earlier messages in this browser tab are included so the model understands the conversation context.
+                </li>
+                <li>
                   <strong>Technical data</strong> needed to run and protect the service, such as IP address,
                   date/time, requested URL and basic browser info (User-Agent).
                 </li>

@@ -56,7 +56,7 @@ describe("ChatView", () => {
     expect(sendButton).toBeDisabled();
   });
 
-  it("submits prompt on Enter and calls fetch with POST and trimmed prompt JSON", async () => {
+  it("submits prompt on Enter and calls fetch with POST and messages JSON", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       sseResponse(["data: [DONE]\n\n"])
     );
@@ -75,7 +75,7 @@ describe("ChatView", () => {
     expect(String(calledUrl)).toMatch(/\/chat$/);
     expect(calledInit?.method).toBe("POST");
     expect(JSON.parse(String(calledInit?.body))).toEqual({
-      prompt: "Tell me about your background",
+      messages: [{ role: "user", content: "Tell me about your background" }],
     });
 
     await waitFor(() => {
@@ -83,7 +83,7 @@ describe("ChatView", () => {
     });
   });
 
-  it("submits prompt on clicking send button and calls fetch with POST and trimmed prompt JSON", async () => {
+  it("submits prompt on clicking send button and calls fetch with POST and messages JSON", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       sseResponse(["data: [DONE]\n\n"])
     );
@@ -105,13 +105,91 @@ describe("ChatView", () => {
     expect(String(calledUrl)).toMatch(/\/chat$/);
     expect(calledInit?.method).toBe("POST");
     expect(JSON.parse(String(calledInit?.body))).toEqual({
-      prompt: "Tell me about your career",
+      messages: [{ role: "user", content: "Tell me about your career" }],
     });
 
     await waitFor(() => {
       expect(input).not.toBeDisabled();
       expect(sendButton).toBeDisabled();
     });
+  });
+
+  it("handles multi-turn conversation and sends previous turns without empty assistant", async () => {
+    const chunk1 = JSON.stringify({
+      candidates: [{ content: { parts: [{ text: "Diego is an engineer." }] } }],
+    });
+    const chunk2 = JSON.stringify({
+      candidates: [{ content: { parts: [{ text: "He lives in Italy." }] } }],
+    });
+
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(sseResponse([`data: ${chunk1}\n\n`, "data: [DONE]\n\n"]))
+      .mockResolvedValueOnce(sseResponse([`data: ${chunk2}\n\n`, "data: [DONE]\n\n"]));
+
+    render(<ChatView />);
+    const input = screen.getByTestId("prompt-input");
+
+    fireEvent.change(input, { target: { value: "Who is Diego?" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => {
+      const responses = screen.getAllByTestId("chat-response");
+      expect(responses).toHaveLength(1);
+      expect(responses[0]).toHaveTextContent("Diego is an engineer.");
+    });
+
+    const userMessages1 = screen.getAllByTestId("user-message");
+    expect(userMessages1).toHaveLength(1);
+    expect(userMessages1[0]).toHaveTextContent("Who is Diego?");
+
+    fireEvent.change(input, { target: { value: "Where does he live?" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => {
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    const [, secondInit] = vi.mocked(fetch).mock.calls[1];
+    expect(JSON.parse(String(secondInit?.body))).toEqual({
+      messages: [
+        { role: "user", content: "Who is Diego?" },
+        { role: "assistant", content: "Diego is an engineer." },
+        { role: "user", content: "Where does he live?" },
+      ],
+    });
+
+    await waitFor(() => {
+      const responses = screen.getAllByTestId("chat-response");
+      expect(responses).toHaveLength(2);
+      expect(responses[0]).toHaveTextContent("Diego is an engineer.");
+      expect(responses[1]).toHaveTextContent("He lives in Italy.");
+    });
+
+    const userMessages2 = screen.getAllByTestId("user-message");
+    expect(userMessages2).toHaveLength(2);
+    expect(userMessages2[0]).toHaveTextContent("Who is Diego?");
+    expect(userMessages2[1]).toHaveTextContent("Where does he live?");
+  });
+
+  it("removes empty assistant bubble on error but preserves user message", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response("Server error", { status: 500, headers: { "Content-Type": "text/plain" } })
+    );
+
+    render(<ChatView />);
+    const input = screen.getByTestId("prompt-input");
+
+    fireEvent.change(input, { target: { value: "Hello" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-error")).toHaveTextContent("Server error");
+    });
+
+    expect(screen.queryByTestId("chat-response")).not.toBeInTheDocument();
+    const userMessages = screen.getAllByTestId("user-message");
+    expect(userMessages).toHaveLength(1);
+    expect(userMessages[0]).toHaveTextContent("Hello");
   });
 
   it("disables send button and input while request is loading", async () => {
