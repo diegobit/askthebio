@@ -31,6 +31,31 @@ describe("ChatView", () => {
     expect(screen.getByRole("heading", { level: 2, name: appConfig.personaName })).toBeInTheDocument();
   });
 
+  it("renders round send button with data-testid send and aria-label Send", () => {
+    render(<ChatView />);
+    const sendButton = screen.getByTestId("send");
+    expect(sendButton).toBeInTheDocument();
+    expect(sendButton).toHaveAttribute("aria-label", "Send");
+    expect(sendButton).toHaveAttribute("type", "submit");
+  });
+
+  it("disables send button when input is empty or whitespace", () => {
+    render(<ChatView />);
+    const sendButton = screen.getByTestId("send");
+    const input = screen.getByTestId("prompt-input");
+
+    expect(sendButton).toBeDisabled();
+
+    fireEvent.change(input, { target: { value: "   " } });
+    expect(sendButton).toBeDisabled();
+
+    fireEvent.change(input, { target: { value: "Hello" } });
+    expect(sendButton).not.toBeDisabled();
+
+    fireEvent.change(input, { target: { value: "" } });
+    expect(sendButton).toBeDisabled();
+  });
+
   it("submits prompt on Enter and calls fetch with POST and trimmed prompt JSON", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       sseResponse(["data: [DONE]\n\n"])
@@ -56,6 +81,71 @@ describe("ChatView", () => {
     await waitFor(() => {
       expect(input).not.toBeDisabled();
     });
+  });
+
+  it("submits prompt on clicking send button and calls fetch with POST and trimmed prompt JSON", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      sseResponse(["data: [DONE]\n\n"])
+    );
+
+    render(<ChatView />);
+    const input = screen.getByTestId("prompt-input");
+    const sendButton = screen.getByTestId("send");
+
+    fireEvent.change(input, { target: { value: "  Tell me about your career  " } });
+    expect(sendButton).not.toBeDisabled();
+
+    fireEvent.click(sendButton);
+
+    await waitFor(() => {
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+    const [calledUrl, calledInit] = vi.mocked(fetch).mock.calls[0];
+
+    expect(String(calledUrl)).toMatch(/\/chat$/);
+    expect(calledInit?.method).toBe("POST");
+    expect(JSON.parse(String(calledInit?.body))).toEqual({
+      prompt: "Tell me about your career",
+    });
+
+    await waitFor(() => {
+      expect(input).not.toBeDisabled();
+      expect(sendButton).toBeDisabled();
+    });
+  });
+
+  it("disables send button and input while request is loading", async () => {
+    let resolveFetch: ((res: Response) => void) | undefined;
+    const fetchPromise = new Promise<Response>((resolve) => {
+      resolveFetch = resolve;
+    });
+    vi.mocked(fetch).mockReturnValueOnce(fetchPromise);
+
+    render(<ChatView />);
+    const input = screen.getByTestId("prompt-input");
+    const sendButton = screen.getByTestId("send");
+
+    fireEvent.change(input, { target: { value: "Tell me about Diego" } });
+    fireEvent.click(sendButton);
+
+    expect(input).toBeDisabled();
+    expect(sendButton).toBeDisabled();
+
+    resolveFetch!(sseResponse(["data: [DONE]\n\n"]));
+
+    await waitFor(() => {
+      expect(input).not.toBeDisabled();
+    });
+  });
+
+  it("does not submit on Shift+Enter", () => {
+    render(<ChatView />);
+    const input = screen.getByTestId("prompt-input");
+
+    fireEvent.change(input, { target: { value: "First line" } });
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("does not call fetch on empty or whitespace submit", () => {

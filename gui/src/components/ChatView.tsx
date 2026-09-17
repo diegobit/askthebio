@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Components } from "react-markdown";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Input } from "@/components/ui/input";
+import { Composer } from "@/components/Composer";
 import { appConfig } from "@/lib/app-config";
 import { extractTextFromPayload, mergeSseText } from "@/lib/sse-text";
 import { cn } from "@/lib/utils";
@@ -61,8 +61,10 @@ const ChatView = () => {
     };
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) {
+      e.preventDefault();
+    }
     const prompt = message.trim();
     if (!prompt || isLoading) return;
 
@@ -299,23 +301,14 @@ const ChatView = () => {
             </h2>
           </div>
 
-          {/* Chat Input */}
-          <form onSubmit={handleSubmit} className="relative" data-testid="chat-form">
-            <Input
-              data-testid="prompt-input"
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder={`Ask me anything about ${appConfig.personaFirstName}.`}
-              className="w-full h-16 text-base md:text-base bg-white/85 dark:bg-gray-800/75 backdrop-blur-sm rounded-inf px-6 text-black/80 placeholder:text-black/50 dark:placeholder:text-white/50 dark:text-white/80 shadow-ink transition-[transform,_box-shadow] duration-300 font-sans border-0 focus:border-0 focus-visible:border-none focus:shadow-ink-lift focus-visible:shadow-ink-lift focus:scale-[1.03] focus-visible:scale-[1.03] focus-visible:outline-none focus-visible:!ring-0 focus-visible:!ring-transparent focus-visible:!ring-offset-0 focus-visible:!ring-offset-transparent focus:!ring-0 focus:!ring-transparent focus:!ring-offset-0 focus:!ring-offset-transparent"
-              disabled={isLoading}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSubmit(e);
-                }
-              }}
-            />
-          </form>
+          {/* Chat Composer */}
+          <Composer
+            value={message}
+            onChange={setMessage}
+            onSubmit={handleSubmit}
+            isLoading={isLoading}
+            placeholder={`Ask me anything about ${appConfig.personaFirstName}.`}
+          />
 
           {/* Error State */}
           {error && (
