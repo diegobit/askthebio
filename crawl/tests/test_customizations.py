@@ -1,6 +1,8 @@
+from unittest.mock import patch
 import pytest
 import requests
 from browser_use import Tools
+from src.crawl import create_browser
 from src.customizations import (
     CodeRepo,
     CodeRepoResult,
@@ -8,6 +10,7 @@ from src.customizations import (
     HFResult,
     HuggingFace,
     Linkedin,
+    LinkedinPersonalInfo,
     LinkedinResult,
     Website,
     WebsiteResult,
@@ -152,3 +155,51 @@ def test_customization_tools_instantiation(customization_cls):
 def test_github_custom_tool_registered():
     tools = GitHub.tools()
     assert "get_github_code" in tools.registry.registry.actions
+
+
+def test_linkedin_prompt_mentions_experience_and_forbids_feed_ads():
+    instance = Linkedin(link=Link(url="https://linkedin.com/in/diegobit"))
+    prompt = instance.prompt("Diego Giorgini")
+    assert "Experience" in prompt
+    assert "feed ads" in prompt
+    assert "home feed" in prompt
+
+
+def test_linkedin_optional_contact_fields():
+    info = LinkedinPersonalInfo(name="Diego")
+    assert info.email is None
+    assert info.phone_number is None
+    assert info.website is None
+
+
+def test_x_prompt_typo_fixed():
+    instance = X(link=Link(url="https://x.com/diegobit"))
+    prompt = instance.prompt("Diego Giorgini")
+    assert "from the most recent" not in prompt
+    assert "10 most recent updates" in prompt
+
+
+def test_github_prompt_thin_readme_uithub():
+    instance = GitHub(link=Link(url="https://github.com/diegobit"))
+    prompt = instance.prompt("Diego Giorgini")
+    assert "thin" in prompt
+    assert "uithub" in prompt
+
+
+@pytest.mark.parametrize(
+    "customization_cls,url,expected_domains",
+    [
+        (Linkedin, "https://linkedin.com/in/diegobit", ["*.linkedin.com"]),
+        (X, "https://x.com/diegobit", ["*.x.com"]),
+        (HuggingFace, "https://huggingface.co/diegobit", ["*.huggingface.co"]),
+        (GitHub, "https://github.com/diegobit", ["*.github.com", "*.uithub.com", "*.gitlab.com", "*.bitbucket.com"]),
+        (Website, "https://diegobit.com", None),
+    ],
+)
+def test_allowed_domains_reach_browser_constructor(customization_cls, url, expected_domains):
+    builder = customization_cls(link=Link(url=url))
+    with patch("src.crawl.Browser") as mock_browser_cls:
+        create_browser(builder=builder)
+        mock_browser_cls.assert_called_once()
+        _, kwargs = mock_browser_cls.call_args
+        assert kwargs.get("allowed_domains") == expected_domains

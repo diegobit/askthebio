@@ -20,7 +20,7 @@ async def main():
         ]
     )
 
-    await crawl_user(user, out_path="out", verbose=True)
+    await crawl_user(user, out_path="out", verbose=False)
 
 
 if __name__ == "__main__":

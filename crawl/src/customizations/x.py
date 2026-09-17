@@ -17,13 +17,13 @@ class X(BaseCustomization):
     ) -> None:
         super().__init__(name=name, allowed_domains=allowed_domains, *args, **kwargs)
 
-    def prompt(self, fullname) -> str:
+    def prompt(self, fullname: str) -> str:
         return inspect.cleandoc(f"""
             Get personal information from {fullname} by reading the profile and some "tweets"/posts from x.com. The profile URL is {self.link.url}.
 
             Try to understand {fullname} interests, habits and ideas.
 
-            Check the from the most recent 10 updates, including posts, reposts, likes
+            Check the 10 most recent updates, including posts, reposts, likes
                 - if you see a post written by {fullname}, copy-paste it
                 - if you see a repost (also named 'You reposted') or a like, just make a summary.
 

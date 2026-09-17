@@ -60,17 +60,73 @@ def cutoff_now() -> str:
     return datetime.isoformat(datetime.now())
 
 
+def format_markdown_facts(data, indent: int = 0) -> list[str]:
+    lines = []
+    sp = "  " * indent
+    if isinstance(data, dict):
+        for k, v in data.items():
+            if v is None or v == "" or v == [] or v == {}:
+                continue
+            if isinstance(v, (dict, list)):
+                lines.append(f"{sp}- **{k}**:")
+                lines.extend(format_markdown_facts(v, indent + 1))
+            else:
+                lines.append(f"{sp}- **{k}**: {v}")
+    elif isinstance(data, list):
+        for item in data:
+            if item is None or item == "" or item == [] or item == {}:
+                continue
+            if isinstance(item, dict):
+                first = True
+                for ik, iv in item.items():
+                    if iv is None or iv == "" or iv == [] or iv == {}:
+                        continue
+                    if first:
+                        lines.append(f"{sp}- **{ik}**: {iv}")
+                        first = False
+                    else:
+                        if isinstance(iv, (dict, list)):
+                            lines.append(f"{sp}  - **{ik}**:")
+                            lines.extend(format_markdown_facts(iv, indent + 2))
+                        else:
+                            lines.append(f"{sp}  - **{ik}**: {iv}")
+            elif isinstance(item, list):
+                lines.extend(format_markdown_facts(item, indent + 1))
+            else:
+                lines.append(f"{sp}- {item}")
+    return lines
+
+
 def append_site_markdown(md: str, name: str, payload: dict) -> str:
     md += f"## {name}\n"
-    md += "```json\n"
-    md += f"{json.dumps(payload, indent=2)}\n"
-    md += "```\n\n"
+    lines = format_markdown_facts(payload)
+    if lines:
+        md += "\n".join(lines) + "\n\n"
+    else:
+        md += "\n"
     return md
 
 
 def merge_site_result(results: dict, name: str, payload: dict) -> dict:
     results[name] = payload
     return results
+
+
+def create_browser(
+    builder: BaseCustomization | None = None,
+    executable_path: str = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    user_data_dir: str | None = None,
+    profile_directory: str = "Default",
+    headless: bool = False,
+) -> Browser:
+    allowed_domains = builder.allowed_domains if builder else None
+    return Browser(
+        executable_path=executable_path,
+        user_data_dir=user_data_dir,
+        profile_directory=profile_directory,
+        headless=headless,
+        allowed_domains=allowed_domains,
+    )
 
 
 async def crawl_user(
@@ -82,69 +138,52 @@ async def crawl_user(
     final_result = {}
     final_md = f"# {user.name}\n\n"
 
-    # ---------------------------------
-    # TEXTS
-    # ---------------------------------
     for text in user.texts:
         final_result[text.title] = text.content
 
-    # ---------------------------------
-    # DOCS
-    # ---------------------------------
-    # TODO: implement
-    # for doc in user.docs:
-    #     ...
-
-    # ---------------------------------
-    # START BROWSERS
-    # ---------------------------------
     chrome_exec_path = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
     chrome_user_dir = os.path.expanduser("~/Library/Application Support/Google/Chrome/")
     profile_name = detect_profile_name(chrome_user_dir)
-    browsers: list[Browser] = []
-    chrome_tmp_dirs = []
 
+    available_slots: asyncio.Queue[int] = asyncio.Queue()
     for i in range(concurrency):
-        logger.info(f"Starting browser {i+1}/{concurrency}.")
-        chrome_tmp_dir = f"/tmp/askthebio-profiles/browser-use-user-data-dir-{i}"
-        chrome_tmp_dirs.append(chrome_tmp_dir)
-        shutil.copytree(
-            src=os.path.join(chrome_user_dir, profile_name),
-            dst=os.path.join(chrome_tmp_dir, profile_name),
-            symlinks=True,
-            copy_function=shutil.copy2,
-            dirs_exist_ok=True
-        )
-        assert os.path.exists(os.path.join(chrome_tmp_dir, profile_name, "Bookmarks")), "Profile copy failed"
+        available_slots.put_nowait(i)
 
-        local_state_src = os.path.join(chrome_user_dir, "Local State")
-        if os.path.exists(local_state_src):
-            with contextlib.suppress(Exception):
-                shutil.copy2(local_state_src, os.path.join(chrome_tmp_dir, "Local State"))
+    chrome_tmp_dirs: list[str] = []
+    active_browsers: set[Browser] = set()
 
-        br = Browser(
-            executable_path=chrome_exec_path,
-            user_data_dir=chrome_tmp_dir,
-            profile_directory=profile_name,
-            headless=False,
-        )
-        await br.start()
-        browsers.append(br)
-
-    browser_pool: asyncio.Queue[Browser] = asyncio.Queue()
-    for br in browsers:
-        await browser_pool.put(br)
-
-    running_agents = []
-
-    # ---------------------------------
-    # Run an agent for each url
-    # ---------------------------------
     logger.info("Start crawling.")
 
-    async def run_agent_w_builder(builder: BaseCustomization, pool: asyncio.Queue[Browser]):
-        window = await pool.get()
+    async def run_agent_w_builder(builder: BaseCustomization):
+        slot = await available_slots.get()
+        chrome_tmp_dir = f"/tmp/askthebio-profiles/browser-use-user-data-dir-{slot}"
+        chrome_tmp_dirs.append(chrome_tmp_dir)
+        br = None
         try:
+            shutil.copytree(
+                src=os.path.join(chrome_user_dir, profile_name),
+                dst=os.path.join(chrome_tmp_dir, profile_name),
+                symlinks=True,
+                copy_function=shutil.copy2,
+                dirs_exist_ok=True
+            )
+            assert os.path.exists(os.path.join(chrome_tmp_dir, profile_name, "Bookmarks")), "Profile copy failed"
+
+            local_state_src = os.path.join(chrome_user_dir, "Local State")
+            if os.path.exists(local_state_src):
+                with contextlib.suppress(Exception):
+                    shutil.copy2(local_state_src, os.path.join(chrome_tmp_dir, "Local State"))
+
+            br = create_browser(
+                builder=builder,
+                executable_path=chrome_exec_path,
+                user_data_dir=chrome_tmp_dir,
+                profile_directory=profile_name,
+                headless=False,
+            )
+            active_browsers.add(br)
+            await br.start()
+
             logs_path = None
             if verbose:
                 logs_path = os.path.join(builder.out_path, "logs/conversation")
@@ -159,61 +198,75 @@ async def crawl_user(
                 ),
                 tools=builder.tools(),
                 output_model_schema=builder.result_class(),
-                browser=window,
+                browser=br,
                 save_conversation_path=logs_path,
             )
             history = await agent.run(max_steps=builder.max_steps)
             return history, builder
+        except Exception as exc:
+            logger.error(f"Agent failed for {builder.link.url}: {exc}")
+            return None, builder
         finally:
-            await pool.put(window)
+            if br is not None:
+                with contextlib.suppress(Exception):
+                    await br.kill()
+                active_browsers.discard(br)
+            available_slots.put_nowait(slot)
 
-    for link in user.links:
-        agent_builder = customization_for_link(link)
-        running_agents.append(run_agent_w_builder(agent_builder, browser_pool))
+    running_agents = [
+        run_agent_w_builder(customization_for_link(link))
+        for link in user.links
+    ]
 
-    # Wait for agents to finish and save results to file
-    for coro_agent in asyncio.as_completed(running_agents):
-        history, agent_builder = await coro_agent
+    try:
+        for coro_agent in asyncio.as_completed(running_agents):
+            history, agent_builder = await coro_agent
 
-        if verbose:
-            history.save_to_file(os.path.join(agent_builder.out_path, "history.json"))
+            if verbose and history is not None:
+                history.save_to_file(os.path.join(agent_builder.out_path, "history.json"))
 
-        parsed = None
-        if hasattr(history, "structured_output") and history.structured_output is not None:
-            parsed = history.structured_output
-        elif hasattr(history, "final_result") and history.final_result():
-            try:
-                parsed = agent_builder.result_class().model_validate_json(history.final_result())
-            except Exception:
-                parsed = None
+            parsed = None
+            if history is not None:
+                if hasattr(history, "structured_output") and history.structured_output is not None:
+                    parsed = history.structured_output
+                elif hasattr(history, "final_result") and history.final_result():
+                    try:
+                        parsed = agent_builder.result_class().model_validate_json(history.final_result())
+                    except Exception:
+                        parsed = None
 
-        if parsed is not None:
-            parsed_j = parsed.model_dump()
-            parsed_j["knowledge_cutoff_date"] = cutoff_now()
-            merge_site_result(final_result, agent_builder.name, parsed_j)
-            final_md = append_site_markdown(final_md, agent_builder.name, parsed_j)
-            if verbose:
-                logger.info(parsed_j)
-            os.makedirs(agent_builder.out_path, exist_ok=True)
-            with open(os.path.join(agent_builder.out_path, "extraction.json"), "w") as f:
-                json.dump(parsed_j, f, indent=2)
-        else:
-            logger.info(f"No result from {agent_builder.link.url}")
-            merge_site_result(final_result, agent_builder.name, {})
+            if parsed is not None:
+                parsed_j = parsed.model_dump()
+                parsed_j["knowledge_cutoff_date"] = cutoff_now()
+                merge_site_result(final_result, agent_builder.name, parsed_j)
+                final_md = append_site_markdown(final_md, agent_builder.name, parsed_j)
+                if verbose:
+                    logger.info(parsed_j)
+                os.makedirs(agent_builder.out_path, exist_ok=True)
+                with open(os.path.join(agent_builder.out_path, "extraction.json"), "w") as f:
+                    json.dump(parsed_j, f, indent=2)
+            else:
+                logger.warning(f"No result from {agent_builder.link.url}")
+                error_payload = {"error": "no_result", "url": agent_builder.link.url}
+                merge_site_result(final_result, agent_builder.name, error_payload)
+                final_md = append_site_markdown(final_md, agent_builder.name, error_payload)
+                os.makedirs(agent_builder.out_path, exist_ok=True)
+                with open(os.path.join(agent_builder.out_path, "extraction.json"), "w") as f:
+                    json.dump(error_payload, f, indent=2)
 
-    # Save to file
-    slug_name = slugify(user.name)
-    os.makedirs(out_path, exist_ok=True)
-    with open(os.path.join(out_path, f"{slug_name}.json"), "w") as f:
-        json.dump(final_result, f, indent=2)
-    with open(os.path.join(out_path, f"{slug_name}.md"), "w") as f:
-        f.write(final_md)
-
-    # Close all the browsers
-    for br in browsers:
-        with contextlib.suppress(Exception):
-            await br.kill()
-
-    # Clean tmp dirs
-    for tmp in chrome_tmp_dirs:
-        shutil.rmtree(tmp, ignore_errors=True)
+        slug_name = slugify(user.name)
+        os.makedirs(out_path, exist_ok=True)
+        with open(os.path.join(out_path, f"{slug_name}.json"), "w") as f:
+            json.dump(final_result, f, indent=2)
+        with open(os.path.join(out_path, f"{slug_name}.md"), "w") as f:
+            f.write(final_md)
+        with open(os.path.join(out_path, "extraction.json"), "w") as f:
+            json.dump(final_result, f, indent=2)
+        with open(os.path.join(out_path, "extraction.md"), "w") as f:
+            f.write(final_md)
+    finally:
+        for br in list(active_browsers):
+            with contextlib.suppress(Exception):
+                await br.kill()
+        for tmp in chrome_tmp_dirs:
+            shutil.rmtree(tmp, ignore_errors=True)
