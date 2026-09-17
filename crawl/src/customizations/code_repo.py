@@ -8,6 +8,11 @@ from browser_use import Controller, ActionResult
 from .base_customization import BaseCustomization
 
 
+def to_uithub_url(repo_url: str) -> str:
+    uithub_url = repo_url.replace("github.com", "uithub.com")
+    return f"{uithub_url}?accept=text%2Fplain&maxTokens=10000"
+
+
 class CodeRepo(BaseCustomization):
     def __init__(
         self,
@@ -48,8 +53,7 @@ class GitHub(CodeRepo):
 
         @controller.registry.action('Get GitHub code summary')
         def get_github_code(repo_url: str) -> ActionResult:
-            uithub_url = repo_url.replace("github.com", "uithub.com")
-            uithub_url = f"{uithub_url}?accept=text%2Fplain&maxTokens=10000"
+            uithub_url = to_uithub_url(repo_url)
             response = requests.get(uithub_url)
             return ActionResult(extracted_content=response.text, include_in_memory=False)
 

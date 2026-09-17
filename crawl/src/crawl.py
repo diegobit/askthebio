@@ -9,27 +9,22 @@ from urllib.parse import urlparse
 from types import CoroutineType
 from datetime import datetime
 import inspect
-import  unicodedata
+import unicodedata
 import re
 
 from browser_use import Agent, Browser, BrowserProfile
 from browser_use.llm import ChatGoogle
 
 from src.models import Link, UserInput, Text, Doc
-from src.customizations import CodeRepo, GitHub, Linkedin, Website, X, HuggingFace
+from src.customizations import BaseCustomization, CodeRepo, GitHub, Linkedin, Website, X, HuggingFace
 
 from loguru import logger
 
 def slugify(text: str) -> str:
-    # Normalize (NFKC keeps characters in canonical form)
     text = unicodedata.normalize("NFKC", text)
-    # Lowercase (works for many scripts, e.g. Greek, Cyrillic, Latin)
     text = text.lower()
-    # Replace any character that's not a letter/number with a hyphen
     text = re.sub(r"[^\w]+", "-", text, flags=re.UNICODE)
-    # Strip leading/trailing hyphens
     text = text.strip("-")
-    # Collapse multiple hyphens
     text = re.sub(r"-{2,}", "-", text)
     return text
 
@@ -41,6 +36,41 @@ def detect_profile_name(chrome_user_dir: str) -> str:
         return ls.get("profile", {}).get("last_used", "Default")
     except Exception:
         return "Default"
+
+def customization_for_link(link: Link) -> BaseCustomization:
+    netloc = urlparse(link.url).netloc.replace("www.", "")
+    if netloc == "github.com":
+        logger.info(f"Processing {link.url} as GitHub")
+        return GitHub(link=link, name="github")
+    elif "gitlab" in netloc or "bitbucket" in netloc:
+        logger.info(f"Processing {link.url} as Other code repo")
+        return CodeRepo(link=link)
+    elif netloc == "huggingface.co":
+        logger.info(f"Processing {link.url} as Huggingface")
+        return HuggingFace(link=link)
+    elif netloc == "linkedin.com":
+        logger.info(f"Processing {link.url} as Linkedin")
+        return Linkedin(link=link)
+    elif netloc == "x.com":
+        logger.info(f"Processing {link.url} as X")
+        return X(link=link)
+    else:
+        logger.info(f"Processing {link.url} as Website")
+        return Website(link=link)
+
+def cutoff_now() -> str:
+    return datetime.isoformat(datetime.now())
+
+def append_site_markdown(md: str, name: str, payload: dict) -> str:
+    md += f"## {name}\n"
+    md += "```json\n"
+    md += f"{json.dumps(payload, indent=2)}\n"
+    md += "```\n\n"
+    return md
+
+def merge_site_result(results: dict, name: str, payload: dict) -> dict:
+    results[name] = payload
+    return results
 
 async def crawl_user(
     user: UserInput,
@@ -125,32 +155,7 @@ async def crawl_user(
     # ---------------------------------
     logger.info("Start crawling.")
     for link in user.links:
-        netloc = urlparse(link.url).netloc.replace("www.", "")
-
-        # Make builder for specific website
-        if netloc == "github.com":
-            logger.info(f"Processing {link.url} as GitHub")
-            agent_builder = GitHub(link=link, name="github")
-
-        elif "gitlab" in netloc or "bitbucket" in netloc:
-            logger.info(f"Processing {link.url} as Other code repo")
-            agent_builder = CodeRepo(link=link)
-
-        elif netloc == "huggingface.co":
-            logger.info(f"Processing {link.url} as Huggingface")
-            agent_builder = HuggingFace(link=link)
-
-        elif netloc == "linkedin.com":
-            logger.info(f"Processing {link.url} as Linkedin")
-            agent_builder = Linkedin(link=link)
-
-        elif netloc == "x.com":
-            logger.info(f"Processing {link.url} as X")
-            agent_builder = X(link=link)
-
-        else:
-            logger.info(f"Processing {link.url} as Website")
-            agent_builder = Website(link=link)
+        agent_builder = customization_for_link(link)
 
         # Make browser-use controller
         controller = agent_builder.controller()
@@ -201,18 +206,15 @@ async def crawl_user(
         if result:
             parsed = agent_builder.result_class().model_validate_json(result)
             parsed_j = parsed.model_dump()
-            parsed_j["knowledge_cutoff_date"] = datetime.isoformat(datetime.now()),
-            final_result[agent_builder.name] = parsed_j
-            final_md += f"## {agent_builder.name}\n"
-            final_md += "```json\n"
-            final_md += f"{json.dumps(parsed_j, indent=2)}\n"
-            final_md += "```\n\n"
+            parsed_j["knowledge_cutoff_date"] = cutoff_now()
+            merge_site_result(final_result, agent_builder.name, parsed_j)
+            final_md = append_site_markdown(final_md, agent_builder.name, parsed_j)
             if verbose:
                 logger.info(parsed_j)
             json.dump(parsed_j, open(os.path.join(agent_builder.out_path, "extraction.json"), "w"))
         else:
             logger.info(f'No result from {agent_builder.link.url}')
-            final_result[agent_builder.name] = {}
+            merge_site_result(final_result, agent_builder.name, {})
 
     # Save to file
     slug_name = slugify(user.name)
@@ -229,4 +231,3 @@ async def crawl_user(
     # Clean tmp dirs
     for tmp in chrome_tmp_dirs:
         shutil.rmtree(tmp, ignore_errors=True)
-
