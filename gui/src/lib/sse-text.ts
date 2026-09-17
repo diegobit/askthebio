@@ -44,7 +44,7 @@ export function mergeSseText(currentText: string, incomingText: string): string 
 
   let overlap = 0;
   const maxOverlap = Math.min(currentText.length, incomingText.length);
-  for (let i = maxOverlap; i > 1; i--) {
+  for (let i = maxOverlap; i > 0; i--) {
     if (incomingText.startsWith(currentText.slice(-i))) {
       overlap = i;
       break;

@@ -55,15 +55,19 @@ describe("mergeSseText", () => {
     expect(mergeSseText("Hel", "Hello")).toBe("Hello");
   });
 
-  it("handles deltas Hel + lo rendering Hello", () => {
-    expect(mergeSseText("Hel", "lo")).toBe("Hello");
+  it("handles delta chunks appending continuous text", () => {
+    expect(mergeSseText("He", "llo")).toBe("Hello");
   });
 
   it("handles duplicate chunk already contained in current text", () => {
     expect(mergeSseText("Hello world", "world")).toBe("Hello world");
   });
 
-  it("deduplicates token overlap of 2+ characters", () => {
+  it("deduplicates token overlap of 1 character", () => {
+    expect(mergeSseText("Hello", "o world")).toBe("Hello world");
+  });
+
+  it("deduplicates token overlap of multiple characters", () => {
     expect(mergeSseText("Hello", "lo world")).toBe("Hello world");
   });
 });

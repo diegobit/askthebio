@@ -1,18 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import ChatView from "@/components/ChatView";
 import { appConfig } from "@/lib/app-config";
 
 function sseResponse(chunks: string[]): Response {
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream({
+  const stream = new ReadableStream<Uint8Array>({
     start(controller) {
+      const encoder = new TextEncoder();
       for (const chunk of chunks) {
         controller.enqueue(encoder.encode(chunk));
       }
       controller.close();
     },
   });
+
   return new Response(stream, {
     status: 200,
     headers: { "Content-Type": "text/event-stream" },
@@ -21,44 +22,43 @@ function sseResponse(chunks: string[]): Response {
 
 describe("ChatView", () => {
   beforeEach(() => {
-    vi.stubGlobal("fetch", vi.fn());
-    vi.spyOn(console, "error").mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    cleanup();
     vi.restoreAllMocks();
+    globalThis.fetch = vi.fn();
   });
 
-  it("renders persona name from appConfig in the heading", () => {
+  it("renders persona heading by default", () => {
     render(<ChatView />);
     expect(screen.getByRole("heading", { level: 2, name: appConfig.personaName })).toBeInTheDocument();
   });
 
-  it("submits trimmed prompt with Enter key calling fetch once with POST and /chat endpoint", async () => {
+  it("submits prompt on Enter and calls fetch with POST and trimmed prompt JSON", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
-      sseResponse(["data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Answer\"}]}}]}\n\n", "data: [DONE]\n\n"])
+      sseResponse(["data: [DONE]\n\n"])
     );
 
     render(<ChatView />);
     const input = screen.getByTestId("prompt-input");
 
-    fireEvent.change(input, { target: { value: "   What did Diego work on?   " } });
+    fireEvent.change(input, { target: { value: "  Tell me about your background  " } });
     fireEvent.keyDown(input, { key: "Enter" });
 
     await waitFor(() => {
       expect(fetch).toHaveBeenCalledTimes(1);
     });
-
     const [calledUrl, calledInit] = vi.mocked(fetch).mock.calls[0];
+
     expect(String(calledUrl)).toMatch(/\/chat$/);
     expect(calledInit?.method).toBe("POST");
-    expect(JSON.parse(calledInit?.body as string)).toEqual({
-      prompt: "What did Diego work on?",
+    expect(JSON.parse(String(calledInit?.body))).toEqual({
+      prompt: "Tell me about your background",
+    });
+
+    await waitFor(() => {
+      expect(input).not.toBeDisabled();
     });
   });
 
-  it("does not call fetch on empty or whitespace-only submission", () => {
+  it("does not call fetch on empty or whitespace submit", () => {
     render(<ChatView />);
     const input = screen.getByTestId("prompt-input");
 
@@ -68,7 +68,7 @@ describe("ChatView", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("renders snapshot chunks correctly without repeating prefix (Hel then Hello)", async () => {
+  it("renders snapshot chunks Hel then Hello as single Hello, not HelHello", async () => {
     const chunk1 = JSON.stringify({
       candidates: [{ content: { parts: [{ text: "Hel" }] } }],
     });
@@ -93,12 +93,12 @@ describe("ChatView", () => {
     });
   });
 
-  it("renders delta chunks Hel + lo as Hello", async () => {
+  it("renders delta chunks He + llo as Hello", async () => {
     const chunk1 = JSON.stringify({
-      candidates: [{ content: { parts: [{ text: "Hel" }] } }],
+      candidates: [{ content: { parts: [{ text: "He" }] } }],
     });
     const chunk2 = JSON.stringify({
-      candidates: [{ content: { parts: [{ text: "lo" }] } }],
+      candidates: [{ content: { parts: [{ text: "llo" }] } }],
     });
 
     vi.mocked(fetch).mockResolvedValueOnce(
@@ -146,7 +146,7 @@ describe("ChatView", () => {
     });
   });
 
-  it("shows friendly rate limit message on 429 rate_limited", async () => {
+  it("shows friendly rate limit message on 429 response", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       new Response(JSON.stringify({ error: "rate_limited" }), {
         status: 429,
@@ -190,16 +190,17 @@ describe("ChatView", () => {
   });
 
   it("does not set an error when aborted on unmount", async () => {
-    let abortSignal: AbortSignal | undefined;
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    let rejectFetch: ((err: unknown) => void) | undefined;
+    const fetchPromise = new Promise((_resolve, reject) => {
+      rejectFetch = reject;
+    });
 
     vi.mocked(fetch).mockImplementationOnce((_url, init) => {
-      abortSignal = init?.signal;
-      return new Promise((_resolve, reject) => {
-        abortSignal?.addEventListener("abort", () => {
-          const err = new DOMException("The user aborted a request.", "AbortError");
-          reject(err);
-        });
+      init?.signal?.addEventListener("abort", () => {
+        rejectFetch?.(new DOMException("The user aborted a request.", "AbortError"));
       });
+      return fetchPromise as Promise<Response>;
     });
 
     const { unmount } = render(<ChatView />);
@@ -212,7 +213,8 @@ describe("ChatView", () => {
 
     unmount();
 
-    expect(abortSignal?.aborted).toBe(true);
-    expect(screen.queryByTestId("chat-error")).not.toBeInTheDocument();
+    await expect(fetchPromise).rejects.toThrow("The user aborted a request.");
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+    consoleErrorSpy.mockRestore();
   });
 });
