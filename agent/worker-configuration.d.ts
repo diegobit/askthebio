@@ -13,6 +13,8 @@ declare namespace Cloudflare {
 		CONTEXT_SNIPPET_LENGTH: 500000;
 		MAX_OUTPUT_TOKENS: 8192;
 		LOG_GEMINI_IO: "true";
+		GOOGLE_API_KEY: string;
+		GEMINI_API_KEY: string;
 		R2: R2Bucket;
 		IP_LIMITER_BURST: RateLimit;
 		IP_LIMITER_MINUTE: RateLimit;
