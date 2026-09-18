@@ -14,14 +14,15 @@ Cloudflare Worker that exposes a `/chat` endpoint backed by Gemini. It reads a p
 - Response is `text/event-stream` with Gemini tokens; includes the R2 context snippet in the system prompt.
 
 ## Upload extraction.md to R2
-- Use `rclone` (or any R2-capable client) to copy the markdown to your bucket:
+- Backup current latest and copy the new extraction to R2:
   ```bash
-  rclone copy /path/to/crawl/out/* rclone_config_name:r2_bucket_name/path/to/dir/
+  rclone copy askthebio:askthebio-data/diego-giorgini-y4tfirbg/latest askthebio:askthebio-data/diego-giorgini-y4tfirbg/backup/$(date -u +%Y%m%d) --exclude "logs/**" --exclude ".DS_Store" --exclude "history.json"
+  rclone copy crawl/out/extraction.md askthebio:askthebio-data/diego-giorgini-y4tfirbg/latest/
+  rclone copy crawl/out/extraction.json askthebio:askthebio-data/diego-giorgini-y4tfirbg/latest/
   ```
-- You can also drop the resulting `.md` anywhere on R2 as long as the worker can read it.
+- Or run `crawl/scripts/stage_r2.sh` to stage and copy canonical extraction files.
 
 ## Configure wrangler.toml
 - Create two R2 buckets and set `bucket_name` and `preview_bucket_name`.
 - Set `CONTEXT_KEY` to the R2 path of the uploaded `extraction.md`.
 - Adjust `PERSON_NAME`, `GEMINI_MODEL`, `CONTEXT_SNIPPET_LENGTH`, `MAX_OUTPUT_TOKENS`, and rate-limit/KV bindings as needed.
-
