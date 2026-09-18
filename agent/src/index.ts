@@ -69,7 +69,7 @@ export default {
       ? requestedMaxTokens
       : defaultMaxTokens;
 
-    const model = env.GEMINI_MODEL ?? env.MODEL ?? "gemini-3.1-flash-lite-preview";
+    const model = env.GEMINI_MODEL ?? env.MODEL ?? "gemini-3.8-flash";
     const url = new URL(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent`);
     url.searchParams.set("key", env.GOOGLE_API_KEY);
     url.searchParams.set("alt", "sse");

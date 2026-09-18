@@ -65,6 +65,7 @@ describe('Worker /chat API', () => {
 		const text = await res.text();
 		expect(text).toContain('Diego is an engineer.');
 
+		expect(capturedPath).toContain('models/gemini-3.8-flash');
 		expect(capturedPath).toContain(env.GEMINI_MODEL);
 		expect(capturedBody.contents[0].role).toBe('user');
 		expect(capturedBody.contents[0].parts[0].text).toBe('Who is Diego?');
