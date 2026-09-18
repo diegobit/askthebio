@@ -12,10 +12,11 @@ class Linkedin(BaseCustomization):
         self,
         name="linkedin",
         allowed_domains=["*.linkedin.com"],
+        max_steps: int = 20,
         *args,
         **kwargs
     ) -> None:
-        super().__init__(name=name, allowed_domains=allowed_domains, *args, **kwargs)
+        super().__init__(name=name, allowed_domains=allowed_domains, max_steps=max_steps, *args, **kwargs)
 
     def prompt(self, fullname: str) -> str:
         return inspect.cleandoc(f"""
@@ -23,11 +24,11 @@ class Linkedin(BaseCustomization):
 
             Instructions:
             - Open and explore the profile sections: About, Experience, Education, Certifications, and Activity.
-            - Scroll through the Experience section thoroughly to capture all job positions, companies, dates, and descriptions.
-            - Check recent Activity and copy recent posts written by {fullname}. If you see a repost, make a concise summary.
+            - Extract all visible job positions, companies, dates, and descriptions in Experience directly from the profile page.
+            - Stay on the profile page. Do NOT click external links, follower links, or tabs that navigate away from the profile.
+            - Check recent Activity on the profile and copy recent posts written by {fullname}. If you see a repost, make a concise summary.
             - Ignore the logged-in home feed, ads, feed ads, and "jobs you might be interested in". Do not navigate to the home feed.
-            - Do not fill interests or other fields from feed ads, promotions, or irrelevant recommendations.
-            - Only extract facts present on {fullname}'s profile page.
+            - Once personal info, experience, education, skills, and recent posts are gathered, finish immediately.
 
             Be thorough, truthful and factual.
         """)

@@ -132,7 +132,7 @@ def create_browser(
 async def crawl_user(
     user: UserInput,
     out_path: str,
-    concurrency: int = 5,
+    concurrency: int = 2,
     verbose: bool = False
 ):
     final_result = {}
@@ -140,17 +140,18 @@ async def crawl_user(
 
     for text in user.texts:
         final_result[text.title] = text.content
+        final_md += f"## {text.title}\n{text.content}\n\n"
 
-    chrome_exec_path = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-    chrome_user_dir = os.path.expanduser("~/Library/Application Support/Google/Chrome/")
-    profile_name = detect_profile_name(chrome_user_dir)
+    chrome_exec_path = os.getenv("CHROME_PATH", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    chrome_user_dir = os.getenv("CHROME_USER_DATA_DIR", os.path.expanduser("~/Library/Application Support/Google/Chrome/"))
+    profile_name = os.getenv("CHROME_PROFILE") or detect_profile_name(chrome_user_dir)
 
     available_slots: asyncio.Queue[int] = asyncio.Queue()
     for i in range(concurrency):
         available_slots.put_nowait(i)
 
     chrome_tmp_dirs: list[str] = []
-    active_browsers: set[Browser] = set()
+    active_browsers: list[Browser] = []
 
     logger.info("Start crawling.")
 
@@ -181,7 +182,7 @@ async def crawl_user(
                 profile_directory=profile_name,
                 headless=False,
             )
-            active_browsers.add(br)
+            active_browsers.append(br)
             await br.start()
 
             logs_path = None
@@ -210,7 +211,8 @@ async def crawl_user(
             if br is not None:
                 with contextlib.suppress(Exception):
                     await br.kill()
-                active_browsers.discard(br)
+                with contextlib.suppress(Exception):
+                    active_browsers.remove(br)
             available_slots.put_nowait(slot)
 
     running_agents = [

@@ -9,6 +9,7 @@ async def main():
     user = UserInput(
         name="Diego Giorgini",
         texts=[
+            Text(title="personal", content='{ "name": "Diego Giorgini", "birth": "25/10/1992" }'),
         ],
         docs=[],
         links=[

@@ -12,10 +12,11 @@ class HuggingFace(BaseCustomization):
         self,
         name="huggingface",
         allowed_domains=["*.huggingface.co"],
+        max_steps: int = 15,
         *args,
         **kwargs
     ) -> None:
-        super().__init__(name=name, allowed_domains=allowed_domains, *args, **kwargs)
+        super().__init__(name=name, allowed_domains=allowed_domains, max_steps=max_steps, *args, **kwargs)
 
     def prompt(self, fullname: str) -> str:
         additional = ""
@@ -25,12 +26,12 @@ class HuggingFace(BaseCustomization):
         return inspect.cleandoc(f"""
             Get information about {fullname} by crawling his/her huggingface repository. The URL to start is {self.link.url}.{additional}
 
-            Check his posts, articles, collections, papers, models, datasets, spaces, etc, and extract overview information for the most recent of each (at least three per category):
-              - Even if you don't crawl detailed information about everything, get the count of things he/she made, to understand at least how active {fullname} is.
-              - If you can't find a section in {fullname}'s profile, that means the section is not present and {fullname} has 0 of that. Don't obsess about it.
-              - For models, datasets, spaces, get the most recent and the ones with the most downloads (use the radio button to change the sorting). Make sure to keep only things made by {fullname}.
+            Extract overview information:
+              - Models: extract the public models created by {fullname} (name, tag, size, updated date, downloads/hearts).
+              - If datasets, spaces, papers, or posts are not present or 0 on the profile, record 0/empty and finish. Do not click around looking for them if the count is 0.
+              - Complete the task as soon as the available information is gathered.
 
-            Be thorough, truthful and factual.
+            Be concise, truthful and factual.
         """)
 
     @staticmethod
@@ -58,40 +59,33 @@ class ModelReference(BaseModel):
     tag: str
     size: str
     updated_date: str
-    downloads: int
-    hearts: int
-    summary: str = Field(description="summary of model readme")
+    downloads: int = 0
+    hearts: int = 0
+    summary: str = ""
 
-class DatasetReference(BaseModel):
-    name: str
-    updated_date: str
-    size: str
-    downloads: int
-    hearts: int
-    summary: str = Field(description="summary of dataset readme")
-
-class Stats(BaseModel):
-    followers: int
-    following: int
-    n_posts: int
-    n_articles: int
-    n_collections: int
-    n_papers: int
-    n_models: int
-    n_datasets: int
+class ProfileStats(BaseModel):
+    followers: int = 0
+    following: int = 0
+    n_posts: int = 0
+    n_articles: int = 0
+    n_collections: int = 0
+    n_papers: int = 0
+    n_models: int = 0
+    n_datasets: int = 0
 
 class HFResult(BaseModel):
     name: str
     username: str
     url: str
-    ai_ml_interests: str
-    recent_activity: list[Activity]
-    organizations: list[str]
-    stats: Stats
-    posts: list[Reference]
-    articles: list[Reference]
-    collections: list[Reference]
-    papers: list[Reference]
-    models: list[ModelReference]
-    datasets: list[DatasetReference]
-    summary: str = Field(description="Summary of the profile: is the user active? What's the user's focus? What's the most important contribution?")
+    ai_ml_interests: str = ""
+    recent_activity: list[Activity] = []
+    organizations: list[str] = []
+    stats: ProfileStats
+    posts: list[Reference] = []
+    articles: list[Reference] = []
+    collections: list[Reference] = []
+    papers: list[Reference] = []
+    models: list[ModelReference] = []
+    datasets: list[Reference] = []
+    summary: str = ""
+    knowledge_cutoff_date: str = ""
