@@ -15,4 +15,4 @@ Effort: AskTheBio refresh — [masterplan](20260917-askthebio-refresh-00-masterp
 - [x] `done` **09 gemini-3.8-flash** — [plan](20260917-askthebio-refresh-09-gemini-38.md) — blocked by: 08
 - [x] `done` **10 Recrawl Diego Giorgini** — [plan](20260917-askthebio-refresh-10-recrawl.md) — blocked by: 06
 - [x] `done` **11 R2 upload** — [plan](20260917-askthebio-refresh-11-r2-upload.md) — blocked by: 10
-- [x] `done` **12 Prepare deploy** — [plan](20260917-askthebio-refresh-12-deploy.md) — blocked by: 08, 09, 11 (deploy blocked: wrangler login needed)
+- [x] `done` **12 Prepare deploy** — [plan](20260917-askthebio-refresh-12-deploy.md) — blocked by: 08, 09, 11
