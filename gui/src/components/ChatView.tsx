@@ -312,7 +312,7 @@ const ChatView = () => {
           <div
             className={cn(
               "text-center space-y-2 rounded-3xl px-8 py-4 transition-all duration-700 ease-out",
-              messages.length > 0 ? "sticky top-4 z-20 bg-background/80 backdrop-blur-md" : ""
+              messages.length > 0 ? "sticky top-4 z-20" : ""
             )}
           >
             <h1
@@ -349,7 +349,7 @@ const ChatView = () => {
                   {msg.role === "user" ? (
                     <div
                       data-testid="user-message"
-                      className="max-w-[85%] rounded-2xl bg-ink text-white px-5 py-3 text-base leading-relaxed text-left whitespace-pre-wrap shadow-sm"
+                      className="max-w-[85%] rounded-2xl bg-black/80 text-white dark:bg-white/90 dark:text-black px-5 py-3 text-base leading-relaxed text-left whitespace-pre-wrap shadow-sm"
                     >
                       {msg.content}
                     </div>
