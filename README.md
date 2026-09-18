@@ -18,8 +18,16 @@ Extract information from your socials/personal blogs into a JSON or markdown fil
 
 ### agent/
 
-The agent service which receives the user question and routes the request to Gemini. Ready to be deployed as a CloudFlare Worker.
+The agent service which receives the user question and routes the request to Gemini (`gemini-3.8-flash`). Deployed as Cloudflare Worker `askthebio-agent`.
 
 ### gui/
 
-The static website with the input prompt. Ready to be deployed as a CloudFlare Page.
+The static website with multi-turn chat and privacy disclosure. Deployed as Cloudflare Pages `askthebio-gui` (`https://askthebio.diegobit.com`).
+
+## Deployment
+
+| Component | Target | Canonical command |
+|---|---|---|
+| **agent** | Cloudflare Worker (`askthebio-agent`) | `cd agent && pnpm deploy` |
+| **gui** | Cloudflare Pages (`askthebio-gui`) | `cd gui && VITE_API_BASE_URL=https://askthebio-agent.diegobit.com pnpm build && wrangler pages deploy dist` |
+| **data** | Cloudflare R2 (`askthebio-data`) | `bash crawl/scripts/stage_r2.sh` (see `agent/README.md`) |
