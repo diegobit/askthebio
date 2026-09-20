@@ -311,8 +311,8 @@ const ChatView = () => {
           {/* Typography Header */}
           <div
             className={cn(
-              "text-center space-y-2 rounded-3xl px-8 py-4 transition-all duration-700 ease-out",
-              messages.length > 0 ? "sticky top-4 z-20" : ""
+              "text-center rounded-3xl px-8 py-4 transition-all duration-700 ease-out",
+              messages.length > 0 ? "sticky top-4 z-20 space-y-0.5" : "space-y-2"
             )}
           >
             <h1
