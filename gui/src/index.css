@@ -56,9 +56,9 @@ All colors MUST be HSL. */
     @apply border-border;
   }
 
-  /* Root canvas fallback for extreme overscroll and letterbox */
+  /* Root canvas fallback: matches top of gradient for status bar & top overscroll */
   html {
-    background-color: hsl(var(--gradient-end));
+    background-color: hsl(var(--gradient-start));
     min-height: 100%;
   }
 
