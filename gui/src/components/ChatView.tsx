@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Components } from "react-markdown";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { AppBackdrop } from "@/components/AppBackdrop";
 import { Composer } from "@/components/Composer";
 import { appConfig } from "@/lib/app-config";
 import { extractTextFromPayload, mergeSseText } from "@/lib/sse-text";
@@ -295,13 +296,10 @@ const ChatView = () => {
   return (
     <main className="min-h-screen relative overflow-hidden">
       {/* Background Surface */}
-      <div className="pointer-events-none fixed inset-0 isolate">
-        <div className="absolute inset-0 bg-gradient-overlay" aria-hidden="true" />
-        <div className="vintage-grain-layer" aria-hidden="true" />
-      </div>
+      <AppBackdrop />
 
       {/* Content */}
-      <div className="relative z-10 min-h-screen flex flex-col items-center justify-between px-6 pt-12 pb-8 transition-all duration-700 ease-out">
+      <div className="relative z-10 min-h-screen flex flex-col items-center justify-between px-6 pt-[calc(3rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))] transition-all duration-700 ease-out">
         <div
           className={cn(
             "w-full max-w-2xl flex flex-col transition-all duration-700 ease-out",
@@ -380,7 +378,7 @@ const ChatView = () => {
           )}
 
           {/* Bottom section: Error + Composer */}
-          <div className={cn("w-full space-y-4", messages.length > 0 && "sticky bottom-6 z-20")}>
+          <div className={cn("w-full space-y-4", messages.length > 0 && "sticky bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-20")}>
             {/* Error State */}
             {error && (
               <div data-testid="chat-error" className="p-4 rounded-xl bg-destructive/10 border border-destructive/40 text-destructive text-left font-serif">

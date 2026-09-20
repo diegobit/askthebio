@@ -9,7 +9,9 @@ All colors MUST be HSL. */
   :root {
     --foreground: 44 15% 25%;
     --background: 206deg 59% 81%;
-    --gradient-overlay: linear-gradient(180deg, hsl(208 80% 85%), hsl(66deg 26% 95%), hsl(35deg 88% 85%));
+    --gradient-start: 208 80% 85%;
+    --gradient-end: 35deg 88% 85%;
+    --gradient-overlay: linear-gradient(180deg, hsl(var(--gradient-start)), hsl(66deg 26% 95%), hsl(var(--gradient-end)));
 
     --border: 44 10% 90%;
 
@@ -31,7 +33,9 @@ All colors MUST be HSL. */
   .dark {
     --foreground: 0 0% 100% / 0.8;
     --background: 23 46% 50%;
-    --gradient-overlay: linear-gradient(180deg, hsl(24deg 52% 53%), hsl(231deg 30% 34%));
+    --gradient-start: 24deg 52% 53%;
+    --gradient-end: 231deg 30% 34%;
+    --gradient-overlay: linear-gradient(180deg, hsl(var(--gradient-start)), hsl(var(--gradient-end)));
 
     --border: 0 0% 100% / 0.15;
 
@@ -52,46 +56,36 @@ All colors MUST be HSL. */
     @apply border-border;
   }
 
-  /* Default (good browsers): paint gradient on html with fixed attachment */
+  /* Root canvas fallback for extreme overscroll and letterbox */
   html {
-    background-color: hsl(var(--background));
-    background-image: var(--gradient-overlay);
-    background-attachment: fixed;
-    background-repeat: no-repeat;
-    background-size: cover;
+    background-color: hsl(var(--gradient-end));
     min-height: 100%;
   }
 
-  /* Make body transparent so the html gradient shows through */
   body {
     @apply text-foreground;
     background: transparent;
     min-height: 100%;
   }
-
-  /* iOS Safari fallback: avoid background-attachment: fixed on html,
-     and use a fixed pseudo-layer that paints to the viewport. */
-  @supports (-webkit-touch-callout: none) {
-    html {
-      background-attachment: scroll; /* disable the buggy path */
-    }
-
-    body::before {
-      content: "";
-      position: fixed;
-      /* extend beyond the viewport to cover aggressive rubber-band */
-      inset: -50dvh;
-      background-color: hsl(var(--background));
-      background-image: var(--gradient-overlay);
-      background-repeat: no-repeat;
-      background-size: cover;
-      pointer-events: none;
-      z-index: -1; /* sit behind all content */
-    }
-  }
 }
 
 @layer components {
+  .app-backdrop {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: -100vh;
+    bottom: -100vh;
+    pointer-events: none;
+    background-color: hsl(var(--gradient-end));
+    background-image:
+      linear-gradient(hsl(var(--gradient-start)) 0 100%),
+      var(--gradient-overlay);
+    background-repeat: no-repeat;
+    background-position: 0 0, 0 100vh;
+    background-size: 100% 100vh, 100% 100svh;
+  }
+
   .vintage-grain-layer {
     position: absolute;
     inset: 0;

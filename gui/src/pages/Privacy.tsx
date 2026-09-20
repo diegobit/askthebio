@@ -1,14 +1,12 @@
 import { Link } from "react-router-dom";
+import { AppBackdrop } from "@/components/AppBackdrop";
 
 const Privacy = () => {
   return (
     <main className="relative min-h-screen overflow-hidden">
-      <div className="pointer-events-none fixed inset-0 isolate">
-        <div className="absolute inset-0 bg-gradient-overlay" aria-hidden="true" />
-        <div className="vintage-grain-layer" aria-hidden="true" />
-      </div>
+      <AppBackdrop />
 
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-3xl flex-col px-6 py-16 space-y-6">
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-3xl flex-col px-6 pt-[calc(4rem+env(safe-area-inset-top))] pb-[calc(4rem+env(safe-area-inset-bottom))] space-y-6">
         <div className="rounded-3xl bg-white/85 dark:bg-gray-800/75 backdrop-blur-sm border border-border px-8 py-10 shadow-ink">
           <h1 className="text-4xl font-semibold text-black/80 dark:text-white/85">Privacy Notice</h1>
           <p className="mt-3 text-base text-black/70 dark:text-white/75">
