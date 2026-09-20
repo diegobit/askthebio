@@ -56,9 +56,12 @@ All colors MUST be HSL. */
     @apply border-border;
   }
 
-  /* Root canvas fallback: matches top of gradient for status bar & top overscroll */
+  /* Root canvas: the warm end of the gradient. This fills everything the fixed
+     backdrop cannot reach -- most importantly the gap iOS Safari opens below the
+     layout viewport when the keyboard and its accessory bar come up -- and it is
+     what Safari falls back to when tinting the bottom toolbar. */
   html {
-    background-color: hsl(var(--gradient-start));
+    background-color: hsl(var(--gradient-end));
     min-height: 100%;
   }
 
@@ -84,6 +87,22 @@ All colors MUST be HSL. */
     background-repeat: no-repeat;
     background-position: 0 0, 0 100vh;
     background-size: 100% 100vh, 100% 100svh;
+  }
+
+  /* Safari tints the status bar from a fixed element pinned to the top edge of the
+     viewport, in preference to the canvas color; `.app-backdrop` starts 100vh above
+     the viewport so it never qualifies. This strip does (>=3px tall, full width,
+     flush with the top, opaque background-color), and it sits exactly where the
+     gradient already is its start color, so it is invisible -- the grain layer is
+     painted over it to keep even the texture seamless. */
+  .app-tint-top {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    pointer-events: none;
+    background-color: hsl(var(--gradient-start));
   }
 
   .vintage-grain-layer {

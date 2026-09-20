@@ -95,3 +95,48 @@ Aggiornare il meta viewport in `gui/index.html`:
    - All'apertura della tastiera, l'area sotto il composer e dietro la barra accessori di Safari mostra il colore pesca/sabbia caldo, senza bande azzurre.
    - In tema scuro, l'estensione inferiore è il blu notte/indaco profondo, non l'arancio.
    - L'overscroll verso il basso estende il colore inferiore in modo naturale.
+
+---
+
+## 5. Follow-up: Tinta Barra Superiore vs Barra Inferiore su iOS Safari
+
+Il fix di cui sopra risolveva la striscia sotto il composer ma lasciava la status bar
+colorata di pesca. I due tentativi successivi hanno chiarito il meccanismo reale.
+
+### Cosa fa davvero Safari
+
+1. `<meta name="theme-color">` su iOS 15–18.6 colora **sia** la status bar **sia** la
+   barra inferiore con lo stesso valore: non permette due colori diversi. Da Safari 26
+   il tag viene ignorato del tutto. In entrambi i casi è inutilizzabile qui, quindi è
+   stato rimosso.
+2. Senza `theme-color`, Safari campiona con questa precedenza, **in modo indipendente
+   per il bordo superiore e per quello inferiore**:
+   `elemento fixed/sticky a filo del bordo` → `background-color` del `<body>` →
+   `background-color` dell'`<html>` (canvas) → default di sistema.
+3. Per qualificarsi, l'elemento `fixed`/`sticky` deve essere a filo del bordo
+   (≈4px dal top, ≈3px dal bottom su iOS), largo ≥80% del viewport e alto ≥3px, con un
+   `background-color` opaco. Gli elementi `position: absolute`, gli pseudo-elementi e
+   i figli assoluti dentro un fixed vengono ignorati.
+
+Questo spiega i due tentativi falliti:
+`.app-backdrop` parte a `top: -100vh`, quindi **non** è mai a filo del bordo e non viene
+mai campionato — per questo il colore delle barre seguiva sempre il canvas `html`,
+qualunque cosa dipingesse il backdrop.
+
+### Soluzione adottata
+
+- **Barra inferiore + gap tastiera**: `html { background-color: hsl(var(--gradient-end)) }`.
+  Il canvas è l'ultimo fallback del campionamento *e* riempie lo spazio che iOS apre sotto
+  il layout viewport quando sale la barra accessori: un solo valore risolve entrambi.
+- **Barra superiore**: `.app-tint-top`, una striscia `position: fixed` di 4px a filo del
+  top con `background-color: hsl(var(--gradient-start))`. Ha priorità sul canvas solo per
+  il bordo superiore. È invisibile perché in quel punto il gradiente è già esattamente il
+  colore di partenza, e il `.vintage-grain-layer` le viene dipinto sopra, quindi non
+  produce nemmeno una discontinuità di texture.
+- Nessun JS, nessun listener su `visualViewport`.
+
+### Compromesso noto
+
+Senza `theme-color`, Chrome su Android non tinge più la sua barra degli indirizzi (torna
+al grigio di sistema). Era così anche prima del 20/09/2026; non esiste un modo di tenere
+il tag senza ridipingere di azzurro la barra inferiore di iOS.
