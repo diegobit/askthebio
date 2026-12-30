@@ -9,3 +9,7 @@ VITE_PERSON_NAME = "Diego Giorgini"
 
 [env.production.vars]
 VITE_API_BASE_URL = "https://askthebio-agent.diegobit.com"
+
+# Pull request previews: without this they would call the visitor's own machine.
+[env.preview.vars]
+VITE_API_BASE_URL = "https://askthebio-agent.diegobit.com"
