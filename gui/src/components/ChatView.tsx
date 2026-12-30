@@ -419,7 +419,7 @@ const ChatView = () => {
                 ) : (
                   <div key={idx} role="status" className="flex items-center gap-4 px-2 py-2 font-serif text-lg italic text-ink">
                     <span className="thinking-sun" aria-hidden="true" />
-                    Looking through {firstName}&rsquo;s story&hellip;
+                    One moment&hellip;
                   </div>
                 )
               )}
