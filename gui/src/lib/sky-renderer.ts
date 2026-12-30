@@ -1,4 +1,5 @@
 import type { SkyState } from "@/lib/sky";
+import { STRIP_HEIGHT } from "@/lib/status-bar";
 
 const VERTEX = `
 attribute vec2 p;
@@ -23,6 +24,7 @@ uniform float uNight;
 uniform float uStars;
 uniform float uTime;
 uniform float uBlend;   // 1 where the canvas must melt into solid colors above and below
+uniform float uInset;   // CSS px at the top covered by the status bar strip
 
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -58,6 +60,7 @@ void main() {
 
   // On phones the canvas meets solid colors at the top (status bar) and at the bottom
   // (toolbar, keyboard gap). Grain and glow die out there so no seam shows.
+  uv.y = max(px.y - uInset, 0.0) / (uSize.y - uInset);
   float rim = min(uv.y, 1.0 - uv.y);
   float edge = mix(1.0, smoothstep(0.0, 0.04, rim), uBlend);
   float glowEdge = mix(1.0, smoothstep(0.0, 0.16, rim), uBlend) * uSunlight;
@@ -100,7 +103,7 @@ void main() {
     float twinkle = 0.75 + 0.25 * sin(uTime * (0.5 + seed) + seed * 40.0);
     float height = 1.0 - smoothstep(0.1, 0.8, uv.y);
     col = mix(col, vec3(0.96, 0.0, 0.01),
-      star * step(0.62, seed) * twinkle * height * uStars * (0.4 + 0.6 * fract(seed * 91.0)) * (1.0 - wash));
+      star * step(0.62, seed) * twinkle * height * uStars * edge * (0.4 + 0.6 * fract(seed * 91.0)) * (1.0 - wash));
   }
 
   col.x += n2 * mix(0.030, 0.021, uNight) * edge;
@@ -108,7 +111,7 @@ void main() {
 }
 `;
 
-const UNIFORMS = ["uSize", "uScale", "uStops", "uGlow", "uSunColor", "uSun", "uSunlight", "uNight", "uStars", "uTime", "uBlend"] as const;
+const UNIFORMS = ["uSize", "uScale", "uStops", "uGlow", "uSunColor", "uSun", "uSunlight", "uNight", "uStars", "uTime", "uBlend", "uInset"] as const;
 
 /** Phones report a density of 3, which triples the work for grain nobody can resolve. */
 const MAX_SCALE = 2;
@@ -174,7 +177,9 @@ export const createSkyRenderer = (canvas: HTMLCanvasElement): SkyRenderer | null
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(u.uSize, width, height);
       gl.uniform1f(u.uScale, scale);
-      gl.uniform1f(u.uBlend, window.matchMedia("(pointer: coarse)").matches ? 1 : 0);
+      const phone = window.matchMedia("(pointer: coarse)").matches;
+      gl.uniform1f(u.uBlend, phone ? 1 : 0);
+      gl.uniform1f(u.uInset, phone ? STRIP_HEIGHT : 0);
     },
     draw: (state, seconds) => {
       gl.uniform3fv(u.uStops, state.stops.flat());

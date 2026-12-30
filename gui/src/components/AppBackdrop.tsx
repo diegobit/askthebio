@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { LOOP_SECONDS, START_PHASE, labToRgb, skyAt, type Lab } from "@/lib/sky";
 import { createSkyRenderer } from "@/lib/sky-renderer";
+import { createStatusBarTint } from "@/lib/status-bar";
 
 /** The sun moves less than a pixel or so per frame at this rate, so more frames would not show. */
 const FRAME_MS = 1000 / 20;
@@ -13,19 +14,26 @@ const isDark = () => document.documentElement.classList.contains("dark");
 export const AppBackdrop = () => {
   const backdropRef = useRef<HTMLDivElement>(null);
   const aboveRef = useRef<HTMLDivElement>(null);
-  const tintRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const backdrop = backdropRef.current;
     const above = aboveRef.current;
-    const tint = tintRef.current;
-    if (!backdrop || !above || !tint) return;
+    if (!backdrop || !above) return;
 
     const root = document.documentElement;
     const canvas = document.createElement("canvas");
     canvas.className = "app-sky";
+    const statusBar = createStatusBarTint();
     let renderer = createSkyRenderer(canvas);
-    if (!renderer) return; // The CSS gradient stays.
+    if (!renderer) {
+      // The CSS gradient stays. It follows the theme by itself, the status bar does not.
+      const themeObserver = new MutationObserver(() => statusBar.reset());
+      themeObserver.observe(root, { attributes: true, attributeFilter: ["class"] });
+      return () => {
+        themeObserver.disconnect();
+        statusBar.dispose();
+      };
+    }
     backdrop.prepend(canvas);
     // The canvas replaces the CSS gradient, and the page canvas shows through below it.
     backdrop.style.background = "none";
@@ -63,8 +71,8 @@ export const AppBackdrop = () => {
       if (nextTop !== top) {
         top = nextTop;
         above.style.backgroundColor = top;
-        tint.style.backgroundColor = top;
       }
+      statusBar.set(top, { now: still });
       if (nextBottom !== bottom) {
         bottom = nextBottom;
         root.style.backgroundColor = bottom;
@@ -91,7 +99,7 @@ export const AppBackdrop = () => {
 
     const reset = () => {
       backdrop.style.removeProperty("background");
-      for (const element of [above, tint, root]) element.style.removeProperty("background-color");
+      for (const element of [above, root]) element.style.removeProperty("background-color");
       top = "";
       bottom = "";
     };
@@ -103,6 +111,7 @@ export const AppBackdrop = () => {
       renderer = null;
       canvas.hidden = true;
       reset();
+      statusBar.reset();
     };
 
     const handleContextRestored = () => {
@@ -115,6 +124,7 @@ export const AppBackdrop = () => {
     };
 
     const themeObserver = new MutationObserver(() => {
+      if (!renderer) statusBar.reset();
       if ((isDark() ? 1 : 0) === night && !flip) return;
       flip = { from: night, startedAt: performance.now() };
       renderNow();
@@ -144,13 +154,13 @@ export const AppBackdrop = () => {
       renderer?.dispose();
       canvas.remove();
       reset();
+      statusBar.dispose();
     };
   }, []);
 
   return (
     <div ref={backdropRef} className="app-backdrop isolate" aria-hidden="true">
       <div ref={aboveRef} className="app-sky-above" />
-      <div ref={tintRef} className="app-tint-top" />
     </div>
   );
 };

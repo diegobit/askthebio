@@ -151,3 +151,26 @@ valori li scrive `AppBackdrop` via JS, solo quando cambiano (qualche volta al se
 inferiore, `.app-tint-top` e `.app-sky-above` quello superiore. I token `--gradient-*` valgono
 solo finché il canvas non ha disegnato, o se WebGL non è disponibile. `.app-tint-top` è
 nascosta con il mouse, perché lì la luce del sole arriva fino al bordo.
+
+---
+
+## 7. Follow-up (30/12/2026): la status bar prendeva il colore di fondo
+
+Su un iPhone vero la status bar era del colore **inferiore** del cielo: Safari ignorava
+`.app-tint-top` e ripiegava su `html`. I criteri del punto 5 erano sbagliati; questi vengono dal
+sorgente di WebKit (`LocalFrameView::fixedContainerEdges`, `Page::updateFixedContainerEdges`,
+ramo `main` di fine 2026):
+
+- Conta solo l'elemento **più in primo piano** nel punto a metà del bordo, **4px all'interno**.
+  La striscia era alta 4px, quindi il punto cadeva appena sotto, e aveva comunque davanti il
+  contenuto della pagina e il contenitore (vuoto) dei toast, `z-[100]`.
+- Lo sfondo di un elemento largo o alto **10px o meno** non viene letto.
+- Il colore viene riletto quando un elemento fixed/sticky **viene aggiunto o rimosso**, non
+  quando cambia colore.
+
+Ora la striscia è `.status-bar-tint` (`gui/src/lib/status-bar.ts`): 12px, ultima nel `body`,
+`z-index` massimo, sostituita con un elemento nuovo quando il colore cambia (al più 4 volte al
+secondo). Sui telefoni il cielo parte piatto sotto quei 12px, quindi non si vede. I toast, mai
+usati, sono stati rimossi. `html` resta il colore inferiore, per la barra in basso e la tastiera.
+
+Per non romperlo: niente elementi fixed davanti alla striscia, e ricontrollare su un iPhone.
