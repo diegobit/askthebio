@@ -92,25 +92,20 @@ All colors MUST be HSL. */
     background-size: 100% 100vh, 100% 100svh;
   }
 
-  /* Safari tints the status bar from a fixed element pinned to the top edge of the
-     viewport, in preference to the canvas color; `.app-backdrop` starts 100vh above
-     the viewport so it never qualifies. This strip does (>=3px tall, full width,
-     flush with the top, opaque background-color), and it sits exactly where the
-     gradient already is its start color, so it is invisible. */
-  .app-tint-top {
+  /* What Safari colors the status bar from (src/lib/status-bar.ts). It must stay in front
+     of everything else at the top edge. The sky is flat behind it, so it does not show. */
+  .status-bar-tint {
     position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 4px;
+    inset: 0 0 auto;
+    z-index: 2147483647;
     pointer-events: none;
     background-color: hsl(var(--gradient-start));
   }
 
-  /* Only phones have a status bar to tint, and only there does the sky fade to its plain
-     start color at the top. With a mouse the sunlight reaches the edge, so hide it. */
+  /* Only phones have a status bar to tint, and only there does the sky start flat. With a
+     mouse the sunlight reaches the edge, so hide it. */
   @media not all and (pointer: coarse) {
-    .app-tint-top {
+    .status-bar-tint {
       display: none;
     }
   }
