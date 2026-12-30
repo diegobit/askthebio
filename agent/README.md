@@ -3,7 +3,7 @@
 Cloudflare Worker that exposes a `/chat` endpoint backed by OpenAI (`gpt-6.1-terra`) through the [Vercel AI SDK](https://ai-sdk.dev). It reads `extraction.md` from Cloudflare R2 (`askthebio-data`), streams SSE responses, rate-limits by IP, and optionally logs chat I/O to KV.
 
 ## Quick start
-- Requirements: Node 20+, `pnpm`, Cloudflare Wrangler.
+- Requirements: Node 22+, `pnpm`, Cloudflare Wrangler.
 - Install deps: `pnpm install`
 - Cloudflare auth: `wrangler login` (once).
 - Set the OpenAI API key secret: `wrangler secret put OPENAI_API_KEY` (for `pnpm dev`, put `OPENAI_API_KEY=...` in `agent/.env`).

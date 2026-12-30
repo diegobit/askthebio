@@ -128,6 +128,15 @@ describe('Worker /chat API', () => {
 		expect(await res.json()).toEqual({ error: 'upstream_unavailable' });
 	});
 
+	it('reports an error when the OpenAI stream is cut off mid-answer', async () => {
+		const complete = openAIStream('Diego is');
+		mockOpenAI(200, complete.slice(0, complete.indexOf('data: {"type":"response.output_item.done"')));
+
+		const res = await postChat({ prompt: 'Who is Diego?' });
+
+		expect(await res.text()).toBe('data: {"text":"Diego is"}\n\ndata: {"error":"upstream_unavailable"}\n\ndata: [DONE]\n\n');
+	});
+
 	it('returns 502 when OpenAI completes without any text', async () => {
 		mockOpenAI(200, openAIStream());
 

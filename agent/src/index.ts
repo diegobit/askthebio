@@ -77,7 +77,6 @@ export default {
     const latestUserText = truncated[truncated.length - 1].content;
     const shouldLog = String(env.LOG_CHAT_IO ?? "").toLowerCase() === LOG_ENABLE_FLAG && !!env.LOGS_KV;
 
-    const modelRequest = new AbortController();
     const openai = createOpenAI({ apiKey: env.OPENAI_API_KEY });
 
     let answer: AnswerStream;
@@ -88,7 +87,7 @@ export default {
         messages: truncated,
         maxOutputTokens,
         maxRetries: 1,
-        abortSignal: modelRequest.signal,
+        abortSignal: req.signal,
         onError: () => {}, // createAnswerStream surfaces errors; the default handler would log them twice
         providerOptions: {
           openai: {
@@ -99,7 +98,7 @@ export default {
         },
       });
 
-      answer = await createAnswerStream(result.stream);
+      answer = await createAnswerStream(result.stream, req.signal);
     } catch (error) {
       console.error("Model request failed", error);
       return cors(new Response(JSON.stringify({ error: UPSTREAM_UNAVAILABLE }), {
@@ -109,7 +108,6 @@ export default {
     }
 
     ctx.waitUntil(answer.finished.then(async (assistantText) => {
-      modelRequest.abort(); // no-op after a full answer; stops token spend if the client left
       if (!shouldLog) return;
       await logChatIo(env.LOGS_KV, {
         userText: latestUserText,

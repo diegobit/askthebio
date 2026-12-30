@@ -1,6 +1,7 @@
 name = "askthebio-agent"
 main = "src/index.ts"
 compatibility_date = "2025-10-26"
+compatibility_flags = ["enable_request_signal"] # abort the model request when the visitor leaves
 
 [[r2_buckets]]
 binding = "R2"

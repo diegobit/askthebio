@@ -267,9 +267,12 @@ describe("ChatView", () => {
     expect(screen.getByTestId("chat-response")).toHaveTextContent(/^Diego is$/);
   });
 
-  it("does not send an empty assistant message on the turn after an empty answer", async () => {
+  it.each([
+    ["empty", []],
+    ["whitespace-only", ['data: {"text":" \\n"}\n\n']],
+  ])("does not send an %s assistant message on the next turn", async (_, events) => {
     vi.mocked(fetch)
-      .mockResolvedValueOnce(sseResponse(["data: [DONE]\n\n"]))
+      .mockResolvedValueOnce(sseResponse([...events, "data: [DONE]\n\n"]))
       .mockResolvedValueOnce(sseResponse(['data: {"text":"Hello"}\n\n', "data: [DONE]\n\n"]));
 
     render(<ChatView />);

@@ -281,7 +281,7 @@ const ChatView = () => {
       }
       console.error(err);
       setMessages((prev) => {
-        if (prev.length > 0 && prev[prev.length - 1].role === "assistant" && !prev[prev.length - 1].content) {
+        if (prev.length > 0 && prev[prev.length - 1].role === "assistant" && !prev[prev.length - 1].content.trim()) {
           return prev.slice(0, -1);
         }
         return prev;
