@@ -9,9 +9,10 @@ All colors MUST be HSL. */
   :root {
     --foreground: 44 15% 25%;
     --background: 206deg 59% 81%;
-    --gradient-start: 208 80% 85%;
-    --gradient-end: 35deg 88% 85%;
-    --gradient-overlay: linear-gradient(180deg, hsl(var(--gradient-start)), hsl(66deg 26% 95%), hsl(var(--gradient-end)));
+    /* The sky as src/lib/sky.ts paints it at START_PHASE, so the canvas takes over unseen. */
+    --gradient-start: 208 79% 85%;
+    --gradient-end: 36 87% 85%;
+    --gradient-overlay: linear-gradient(180deg, hsl(var(--gradient-start)), hsl(206 56% 91%) 28%, hsl(60 23% 95%) 54%, hsl(37 76% 90%) 78%, hsl(var(--gradient-end)));
 
     --border: 44 10% 90%;
 
@@ -33,9 +34,9 @@ All colors MUST be HSL. */
   .dark {
     --foreground: 0 0% 100% / 0.8;
     --background: 23 46% 50%;
-    --gradient-start: 24deg 52% 53%;
-    --gradient-end: 231deg 30% 34%;
-    --gradient-overlay: linear-gradient(180deg, hsl(var(--gradient-start)), hsl(var(--gradient-end)));
+    --gradient-start: 233 50% 21%;
+    --gradient-end: 21 52% 55%;
+    --gradient-overlay: linear-gradient(180deg, hsl(var(--gradient-start)), hsl(246 38% 29%) 28%, hsl(296 26% 35%) 54%, hsl(4 35% 52%) 78%, hsl(var(--gradient-end)));
 
     --border: 0 0% 100% / 0.15;
 
@@ -56,10 +57,10 @@ All colors MUST be HSL. */
     @apply border-border;
   }
 
-  /* Root canvas: the warm end of the gradient. This fills everything the fixed
-     backdrop cannot reach -- most importantly the gap iOS Safari opens below the
-     layout viewport when the keyboard and its accessory bar come up -- and it is
-     what Safari falls back to when tinting the bottom toolbar. */
+  /* Root canvas: the bottom color of the sky, kept in step by AppBackdrop. This fills
+     everything the fixed backdrop cannot reach -- most importantly the gap iOS Safari
+     opens below the layout viewport when the keyboard and its accessory bar come up --
+     and it is what Safari falls back to when tinting the bottom toolbar. */
   html {
     background-color: hsl(var(--gradient-end));
     min-height: 100%;
@@ -73,6 +74,8 @@ All colors MUST be HSL. */
 }
 
 @layer components {
+  /* The gradient here is the still version of the sky, shown until the canvas has drawn
+     and where WebGL is unavailable. */
   .app-backdrop {
     position: fixed;
     left: 0;
@@ -93,8 +96,7 @@ All colors MUST be HSL. */
      viewport, in preference to the canvas color; `.app-backdrop` starts 100vh above
      the viewport so it never qualifies. This strip does (>=3px tall, full width,
      flush with the top, opaque background-color), and it sits exactly where the
-     gradient already is its start color, so it is invisible -- the grain layer is
-     painted over it to keep even the texture seamless. */
+     gradient already is its start color, so it is invisible. */
   .app-tint-top {
     position: fixed;
     top: 0;
@@ -105,28 +107,28 @@ All colors MUST be HSL. */
     background-color: hsl(var(--gradient-start));
   }
 
-  .vintage-grain-layer {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background:
-      url("/noise.svg");
-    background-repeat: repeat;
-    background-size: 200px;
-    background-position: top left;
-    filter: saturate(90%) contrast(80%) brightness(100%);
-    mix-blend-mode: multiply;
-    opacity: 0.3;
+  /* Only phones have a status bar to tint, and only there does the sky fade to its plain
+     start color at the top. With a mouse the sunlight reaches the edge, so hide it. */
+  @media not all and (pointer: coarse) {
+    .app-tint-top {
+      display: none;
+    }
   }
 
-  .dark .vintage-grain-layer {
-    background:
-      url("/noise.svg");
-    background-repeat: repeat;
-    background-size: 200px;
-    background-position: top left;
-    filter: saturate(90%) contrast(80%) brightness(100%);
-    mix-blend-mode: multiply;
-    opacity: 0.4;
+  /* The animated sky (src/lib/sky-renderer.ts). It covers exactly the visible viewport;
+     `.app-sky-above` continues its top color upwards for overscroll, and the page canvas
+     its bottom color downwards. Both colors are set by AppBackdrop. */
+  .app-sky {
+    position: absolute;
+    left: 0;
+    top: 100vh;
+    width: 100%;
+    height: 100svh;
+  }
+
+  .app-sky-above {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 100vh;
   }
 }

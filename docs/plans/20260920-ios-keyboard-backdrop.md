@@ -140,3 +140,14 @@ qualunque cosa dipingesse il backdrop.
 Senza `theme-color`, Chrome su Android non tinge più la sua barra degli indirizzi (torna
 al grigio di sistema). Era così anche prima del 20/09/2026; non esiste un modo di tenere
 il tag senza ridipingere di azzurro la barra inferiore di iOS.
+
+---
+
+## 6. Follow-up (30/12/2026): cielo animato
+
+Il gradiente ora è un canvas WebGL (`gui/src/lib/sky.ts`, `gui/src/lib/sky-renderer.ts`) e i
+suoi due colori estremi cambiano nel tempo. Il meccanismo del punto 5 resta lo stesso, ma i
+valori li scrive `AppBackdrop` via JS, solo quando cambiano (qualche volta al secondo): `html` riceve il colore
+inferiore, `.app-tint-top` e `.app-sky-above` quello superiore. I token `--gradient-*` valgono
+solo finché il canvas non ha disegnato, o se WebGL non è disponibile. `.app-tint-top` è
+nascosta con il mouse, perché lì la luce del sole arriva fino al bordo.
