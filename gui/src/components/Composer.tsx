@@ -55,7 +55,7 @@ export const Composer = ({
     <form
       onSubmit={handleSubmit}
       className={cn(
-        "relative w-full flex bg-white/85 dark:bg-gray-800/75 backdrop-blur-sm pl-6 pr-2.5 py-2.5 min-h-16 shadow-ink transition-[transform,_box-shadow] duration-300 focus-within:shadow-ink-lift focus-within:scale-[1.02]",
+        "glass-strong relative w-full flex pl-6 pr-2 py-2 min-h-[3.75rem] transition-shadow duration-300 focus-within:ring-2 focus-within:ring-night/45",
         isSingleLine ? "items-center rounded-full" : "items-end rounded-3xl"
       )}
       data-testid="chat-form"
@@ -69,7 +69,7 @@ export const Composer = ({
         placeholder={placeholder}
         rows={1}
         disabled={isLoading || disabled}
-        className="flex-1 min-w-0 max-h-36 resize-none bg-transparent border-0 p-0 text-base md:text-base font-sans text-black/80 placeholder:text-black/50 dark:text-white/80 dark:placeholder:text-white/50 focus:outline-none focus:ring-0 leading-normal"
+        className="flex-1 min-w-0 max-h-36 resize-none bg-transparent border-0 p-0 text-base md:text-base font-sans text-ink placeholder:text-ink/60 caret-night focus:outline-none focus:ring-0 leading-normal"
       />
       <button
         type="submit"
@@ -78,9 +78,8 @@ export const Composer = ({
         disabled={!canSend}
         className={cn(
           "w-11 h-11 min-w-[2.75rem] rounded-full flex items-center justify-center shrink-0 ml-2 transition-all duration-200",
-          "bg-black/80 text-white hover:bg-black",
-          "dark:bg-white/90 dark:text-black dark:hover:bg-white",
-          "disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-black/80 dark:disabled:hover:bg-white/90"
+          "bg-night text-on-night hover:scale-105",
+          "disabled:bg-night/10 disabled:text-ink/40 disabled:hover:scale-100"
         )}
       >
         <ArrowUp className="w-5 h-5" strokeWidth={2.25} aria-hidden="true" />

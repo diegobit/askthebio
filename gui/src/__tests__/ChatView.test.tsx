@@ -410,4 +410,68 @@ describe("ChatView", () => {
     expect(consoleErrorSpy).not.toHaveBeenCalled();
     consoleErrorSpy.mockRestore();
   });
+
+  const sentMessages = (call: number) =>
+    JSON.parse(vi.mocked(fetch).mock.calls[call][1]?.body as string).messages;
+
+  it("sends a starter question in one tap", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(sseResponse(['data: {"text":"Hello"}\n\n', "data: [DONE]\n\n"]));
+
+    render(<ChatView />);
+    const question = `What is ${appConfig.personaFirstName} working on?`;
+    fireEvent.click(screen.getByRole("button", { name: question }));
+
+    await waitFor(() => expect(screen.getByTestId("chat-response")).toHaveTextContent(/^Hello$/));
+    expect(sentMessages(0)).toEqual([{ role: "user", content: question }]);
+    expect(screen.queryByRole("button", { name: question })).not.toBeInTheDocument();
+  });
+
+  it("asks again with Try again, without the partial answer", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(
+        sseResponse(['data: {"text":"Diego is"}\n\n', 'data: {"error":"upstream_unavailable"}\n\n', "data: [DONE]\n\n"])
+      )
+      .mockResolvedValueOnce(sseResponse(['data: {"text":"Diego is here"}\n\n', "data: [DONE]\n\n"]));
+
+    render(<ChatView />);
+    const input = screen.getByTestId("prompt-input");
+    fireEvent.change(input, { target: { value: "Hi" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(screen.getByTestId("chat-error")).toBeInTheDocument());
+
+    fireEvent.change(input, { target: { value: "A draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() => expect(screen.getByTestId("chat-response")).toHaveTextContent(/^Diego is here$/));
+    expect(sentMessages(1)).toEqual([{ role: "user", content: "Hi" }]);
+    expect(screen.getAllByTestId("user-message")).toHaveLength(1);
+    expect(screen.queryByTestId("chat-error")).not.toBeInTheDocument();
+    expect(input).toHaveValue("A draft");
+  });
+
+  it("starts a new conversation while an answer is still coming", async () => {
+    vi.mocked(fetch)
+      .mockImplementationOnce(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+          })
+      )
+      .mockResolvedValueOnce(sseResponse(['data: {"text":"Fresh"}\n\n', "data: [DONE]\n\n"]));
+
+    render(<ChatView />);
+    const input = screen.getByTestId("prompt-input");
+    fireEvent.change(input, { target: { value: "Old" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByRole("status")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    expect(screen.queryByTestId("user-message")).not.toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: "New" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(screen.getByTestId("chat-response")).toHaveTextContent(/^Fresh$/));
+    expect(sentMessages(1)).toEqual([{ role: "user", content: "New" }]);
+    expect(screen.queryByTestId("chat-error")).not.toBeInTheDocument();
+  });
 });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Components } from "react-markdown";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { CloudOff, SquarePen } from "lucide-react";
 import { AppBackdrop } from "@/components/AppBackdrop";
 import { Composer } from "@/components/Composer";
 import { appConfig } from "@/lib/app-config";
@@ -11,30 +12,25 @@ import { cn } from "@/lib/utils";
 
 const markdownComponents: Components = {
   p: ({ children }) => <p className="mb-4 last:mb-0">{children}</p>,
-  ul: ({ children }) => <ul className="mb-4 list-disc space-y-2 pl-6">{children}</ul>,
+  ul: ({ children }) => <ul className="mb-4 list-disc space-y-1.5 pl-5 marker:text-ink/40">{children}</ul>,
   ol: ({ children }) => <ol className="mb-4 list-decimal space-y-2 pl-6">{children}</ol>,
-  li: ({ children }) => <li className="text-base leading-relaxed text-ink">{children}</li>,
-  code: ({ inline, children }) =>
-    inline ? (
-      <code className="rounded bg-ink/10 px-1.5 py-0.5 text-sm font-mono text-ink">
-        {children}
-      </code>
-    ) : (
-      <code className="text-sm font-mono text-ink">{children}</code>
-    ),
+  li: ({ children }) => <li>{children}</li>,
+  code: ({ children }) => (
+    <code className="rounded-[6px] bg-night/10 px-1.5 py-0.5 font-mono text-[0.8em] text-ink">{children}</code>
+  ),
   pre: ({ children }) => (
-    <pre className="mb-4 overflow-x-auto rounded-2xl bg-ink/5 p-4 text-sm font-mono text-ink">
+    <pre className="mb-4 last:mb-0 overflow-x-auto rounded-2xl bg-night/[0.08] p-4 font-mono text-[15px] leading-relaxed text-ink [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-[13.5px]">
       {children}
     </pre>
   ),
   blockquote: ({ children }) => (
-    <blockquote className="mb-4 border-l-4 border-ink/40 pl-4 italic text-ink/80">
+    <blockquote className="mb-4 last:mb-0 border-l-2 border-primary/50 pl-4 italic text-ink/85">
       {children}
     </blockquote>
   ),
   a: ({ children, ...props }) => (
     <a
-      className="text-primary underline underline-offset-2"
+      className="text-primary underline decoration-primary/40 underline-offset-[3px] hover:decoration-primary"
       target="_blank"
       rel="noopener noreferrer"
       {...props}
@@ -42,9 +38,33 @@ const markdownComponents: Components = {
       {children}
     </a>
   ),
+  h1: ({ children }) => <h3 className="mb-3 mt-6 text-[1.35em] font-semibold leading-snug first:mt-0">{children}</h3>,
+  h2: ({ children }) => <h3 className="mb-3 mt-6 text-[1.2em] font-semibold leading-snug first:mt-0">{children}</h3>,
+  h3: ({ children }) => <h4 className="mb-2 mt-5 text-[1.08em] font-semibold leading-snug first:mt-0">{children}</h4>,
+  hr: () => <hr className="my-5 border-ink/15" />,
+  table: ({ children }) => (
+    <div className="mb-4 overflow-x-auto last:mb-0">
+      <table className="w-full text-left text-[0.9em] [&_td]:border-t [&_td]:border-ink/15 [&_td]:py-2 [&_td]:pr-5 [&_td]:align-top [&_th]:py-2 [&_th]:pr-5 [&_th]:font-semibold">
+        {children}
+      </table>
+    </div>
+  ),
   strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
   em: ({ children }) => <em className="italic text-ink">{children}</em>,
 };
+
+const firstName = appConfig.personaFirstName;
+
+/** Sent exactly as written, so each one must be something the bio answers well. */
+const STARTERS = [
+  `What is ${firstName} working on?`,
+  "Best blog post",
+  "What is Rivolo?",
+  "Tell me something unexpected",
+];
+
+/** Within this many px of the end, the reader is following the answer as it comes in. */
+const FOLLOW_PX = 80;
 
 const UNAVAILABLE_MESSAGE = "I can't answer right now. Please try again in a little while.";
 
@@ -54,7 +74,8 @@ const ChatView = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const followRef = useRef(true);
 
   const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8787").replace(/\/+$/, "");
   const chatEndpoint = `${apiBaseUrl}/chat`;
@@ -66,23 +87,20 @@ const ChatView = () => {
   }, []);
 
   useEffect(() => {
-    if (messages.length > 0) {
-      messagesEndRef.current?.scrollIntoView?.({ behavior: "smooth" });
-    }
-  }, [messages]);
+    const list = listRef.current;
+    // Whoever scrolled up to reread is left alone.
+    if (list && followRef.current) list.scrollTop = list.scrollHeight;
+  }, [messages, error]);
 
-  const handleSubmit = async (e?: React.FormEvent) => {
-    if (e) {
-      e.preventDefault();
-    }
-    const prompt = message.trim();
+  const send = async (text: string, previous: ChatMessage[]) => {
+    const prompt = text.trim();
     if (!prompt || isLoading) return;
 
-    const history: ChatMessage[] = [...messages, { role: "user", content: prompt }];
+    const history: ChatMessage[] = [...previous, { role: "user", content: prompt }];
+    followRef.current = true;
     setMessages([...history, { role: "assistant", content: "" }]);
     setIsLoading(true);
     setError(null);
-    setMessage("");
 
     if (controllerRef.current) {
       controllerRef.current.abort();
@@ -276,7 +294,7 @@ const ChatView = () => {
       if (reader) {
         await reader.cancel().catch(() => undefined);
       }
-      if ((err as DOMException).name === "AbortError") {
+      if (controller.signal.aborted || (err as DOMException).name === "AbortError") {
         return;
       }
       console.error(err);
@@ -296,113 +314,152 @@ const ChatView = () => {
         }
         reader = null;
       }
-      controllerRef.current = null;
-      setIsLoading(false);
+      // A new conversation may have started while this request was being aborted.
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        setIsLoading(false);
+      }
     }
   };
 
+  const handleSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!message.trim() || isLoading) return;
+    setMessage("");
+    void send(message, messages);
+  };
+
+  /** Asks the last question again, dropping whatever part of the answer had arrived. */
+  const retry = () => {
+    const last = messages.map((msg) => msg.role).lastIndexOf("user");
+    if (last >= 0) void send(messages[last].content, messages.slice(0, last));
+  };
+
+  const startOver = () => {
+    controllerRef.current?.abort();
+    controllerRef.current = null;
+    setIsLoading(false);
+    setMessages([]);
+    setError(null);
+  };
+
+  const talking = messages.length > 0;
+
   return (
-    <main className="min-h-screen relative overflow-hidden">
-      {/* Background Surface */}
+    <main className="relative h-[100dvh] overflow-hidden">
       <AppBackdrop />
 
-      {/* Content */}
-      <div className="relative z-10 min-h-screen flex flex-col items-center justify-between px-6 pt-[calc(3rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))] transition-all duration-700 ease-out">
-        <div
-          className={cn(
-            "w-full max-w-2xl flex flex-col transition-all duration-700 ease-out",
-            messages.length > 0 ? "min-h-[calc(100vh-5rem)] justify-between" : "mt-[22vh] space-y-8"
-          )}
-        >
-          {/* Typography Header */}
-          <div
-            className={cn(
-              "text-center rounded-3xl px-8 py-4 transition-all duration-700 ease-out",
-              messages.length > 0 ? "sticky top-4 z-20 space-y-0.5" : "space-y-2"
-            )}
-          >
-            <h1
-              className={cn(
-                "font-cursive font-semibold text-black/70 dark:text-white/85 tracking-wide transition-all duration-500",
-                messages.length > 0 ? "text-3xl md:text-4xl" : "text-5xl md:text-7xl"
-              )}
+      <div
+        className={cn(
+          "relative z-10 mx-auto flex h-full max-w-[44rem] flex-col px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)] sm:px-6",
+          !talking && "scrollbar-none overflow-y-auto"
+        )}
+      >
+        {talking ? (
+          <header className="flex h-16 shrink-0 items-center justify-center animate-in fade-in duration-500 motion-reduce:animate-none">
+            {/* Mirrors the menu button in the other corner. */}
+            <button
+              type="button"
+              aria-label="New conversation"
+              title="New conversation"
+              onClick={startOver}
+              className="fixed left-3 top-3 z-50 flex h-10 w-10 items-center justify-center rounded-full text-ink transition-colors hover:bg-night/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night/45"
             >
-              Ask The Bio
-            </h1>
-            <p
-              className={cn(
-                "font-cursive italic text-black/50 dark:text-white/65 font-light transition-all duration-500",
-                messages.length > 0 ? "text-lg md:text-xl" : "text-2xl md:text-4xl"
-              )}
-            >
-              of
-            </p>
-            <h2
-              className={cn(
-                "font-cursive font-medium text-black/70 dark:text-white/85 tracking-wide transition-all duration-500",
-                messages.length > 0 ? "text-2xl md:text-3xl" : "text-4xl md:text-6xl"
-              )}
-            >
-              {appConfig.personaName}
-            </h2>
-          </div>
-
-          {/* Messages list */}
-          {messages.length > 0 && (
-            <div className="flex-1 space-y-6 py-6 w-full">
-              {messages.map((msg, idx) => (
-                <div key={idx} className={cn("flex", msg.role === "user" ? "justify-end" : "justify-start")}>
-                  {msg.role === "user" ? (
-                    <div
-                      data-testid="user-message"
-                      className="max-w-[85%] rounded-2xl bg-black/80 text-white dark:bg-white/90 dark:text-black px-5 py-3 text-base leading-relaxed text-left whitespace-pre-wrap shadow-sm"
-                    >
-                      {msg.content}
-                    </div>
-                  ) : (
-                    <div
-                      data-testid="chat-response"
-                      className="w-full rounded-3xl bg-white/85 dark:bg-gray-800/75 backdrop-blur-sm border border-border p-6 text-left shadow-sm"
-                    >
-                      <div className="space-y-4 text-lg leading-relaxed text-black/80 dark:text-white/80 font-sans">
-                        {msg.content ? (
-                          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents} skipHtml>
-                            {msg.content}
-                          </ReactMarkdown>
-                        ) : (
-                          <div className="flex items-center space-x-2 py-1 text-black/60 dark:text-white/60" aria-label="Thinking...">
-                            <div className="w-2 h-2 bg-black/60 dark:bg-white/60 rounded-full animate-pulse" />
-                            <div className="w-2 h-2 bg-black/60 dark:bg-white/60 rounded-full animate-pulse" style={{ animationDelay: "0.2s" }} />
-                            <div className="w-2 h-2 bg-black/60 dark:bg-white/60 rounded-full animate-pulse" style={{ animationDelay: "0.4s" }} />
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
-              <div ref={messagesEndRef} />
+              <SquarePen className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <div className="flex items-baseline gap-[0.3em] font-cursive text-[1.65rem] leading-none text-ink sm:text-3xl">
+              <h1 className="font-semibold">Ask The Bio</h1>
+              <span className="hidden opacity-70 sm:inline">of</span>
+              <h2 className="hidden font-medium sm:block">{appConfig.personaName}</h2>
             </div>
-          )}
+          </header>
+        ) : (
+          <div className="shrink-0 space-y-2 pt-[min(22vh,12rem)] text-center text-ink">
+            <h1 className="font-cursive text-[3.4rem] font-semibold leading-tight tracking-wide md:text-7xl">Ask The Bio</h1>
+            <p className="font-cursive text-2xl font-light italic opacity-80 md:text-4xl">of</p>
+            <h2 className="font-cursive text-[2.6rem] font-medium leading-tight tracking-wide md:text-6xl">{appConfig.personaName}</h2>
+          </div>
+        )}
 
-          {/* Bottom section: Error + Composer */}
-          <div className={cn("w-full space-y-4", messages.length > 0 && "sticky bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-20")}>
-            {/* Error State */}
+        {talking && (
+          <div
+            ref={listRef}
+            data-testid="messages"
+            onScroll={({ currentTarget: list }) => {
+              followRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < FOLLOW_PX;
+            }}
+            className="fade-scroll scrollbar-none -mx-4 min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-7 sm:-mx-6 sm:px-6"
+          >
+            {messages.map((msg, idx) =>
+              msg.role === "user" ? (
+                <div key={idx} className="flex justify-end pt-2">
+                  <div
+                    data-testid="user-message"
+                    className="max-w-[82%] whitespace-pre-wrap break-words rounded-[1.4rem] rounded-br-[6px] bg-night px-5 py-2.5 text-base leading-relaxed text-on-night"
+                  >
+                    {msg.content}
+                  </div>
+                </div>
+              ) : msg.content ? (
+                <div
+                  key={idx}
+                  data-testid="chat-response"
+                  className="glass break-words rounded-[1.6rem] rounded-tl-[6px] px-6 py-5 font-serif text-[1.1875rem] leading-[1.6] text-ink"
+                >
+                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents} skipHtml>
+                    {msg.content}
+                  </ReactMarkdown>
+                </div>
+              ) : (
+                <div key={idx} role="status" className="flex items-center gap-4 px-2 py-2 font-serif text-lg italic text-ink">
+                  <span className="thinking-sun" aria-hidden="true" />
+                  Looking through {firstName}&rsquo;s story&hellip;
+                </div>
+              )
+            )}
+
             {error && (
-              <div data-testid="chat-error" className="p-4 rounded-xl bg-destructive/10 border border-destructive/40 text-destructive text-left font-serif">
-                {error}
+              <div
+                data-testid="chat-error"
+                role="alert"
+                className="glass flex items-center gap-4 rounded-[1.6rem] rounded-tl-[6px] py-3 pl-5 pr-3 text-ink"
+              >
+                <CloudOff className="h-5 w-5 shrink-0 text-destructive" aria-hidden="true" />
+                <p className="flex-1 text-[15px] leading-snug">{error}</p>
+                <button
+                  type="button"
+                  onClick={retry}
+                  className="h-11 shrink-0 rounded-full bg-night/10 px-5 text-[15px] font-medium text-ink transition-colors hover:bg-night/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night/45"
+                >
+                  Try again
+                </button>
               </div>
             )}
-
-            {/* Chat Composer */}
-            <Composer
-              value={message}
-              onChange={setMessage}
-              onSubmit={handleSubmit}
-              isLoading={isLoading}
-              placeholder={`Ask me anything about ${appConfig.personaFirstName}.`}
-            />
           </div>
+        )}
+
+        <div className={cn("shrink-0", talking ? "pt-2" : "pt-9")}>
+          <Composer
+            value={message}
+            onChange={setMessage}
+            onSubmit={handleSubmit}
+            isLoading={isLoading}
+            placeholder={talking ? "Ask a follow-up" : `Ask me anything about ${firstName}`}
+          />
+          {!talking && (
+            <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+              {STARTERS.map((text) => (
+                <button
+                  key={text}
+                  type="button"
+                  onClick={() => void send(text, [])}
+                  className="glass h-11 rounded-full px-5 text-[15px] text-ink transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night/45 motion-reduce:transition-none"
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </main>

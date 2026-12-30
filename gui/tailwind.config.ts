@@ -40,6 +40,8 @@ export default {
 				ring: 'hsl(var(--ring))',
 				background: 'hsl(var(--background))',
 				foreground: 'hsl(var(--foreground))',
+				night: 'rgb(var(--accent-solid) / <alpha-value>)',
+				'on-night': 'rgb(var(--on-accent) / <alpha-value>)',
 				primary: {
 					DEFAULT: 'hsl(var(--primary))',
 					foreground: 'hsl(var(--primary-foreground))',
@@ -103,7 +105,7 @@ export default {
 			},
 			fontFamily: {
 				'cursive': ['Dancing Script', 'cursive'],
-				'serif': ['Playfair Display', 'serif'],
+				'serif': ['Newsreader', 'serif'],
 			},
 			transitionProperty: {
 				'smooth': 'var(--transition-smooth)',

@@ -15,6 +15,17 @@ All colors MUST be HSL. */
     --gradient-overlay: linear-gradient(180deg, hsl(var(--gradient-start)), hsl(206 56% 91%) 28%, hsl(60 23% 95%) 54%, hsl(37 76% 90%) 78%, hsl(var(--gradient-end)));
 
     --border: 44 10% 90%;
+    /* Ink is the night sky's indigo; the accent is the other half of the day. */
+    --ink: 234 32% 20%;
+    --ink-opacity: 0.86;
+    --primary: 232 48% 38%;
+    --destructive: 4 62% 42%;
+    --accent-solid: 45 49 92;
+    --on-accent: 255 248 236;
+    --glass: rgb(255 255 255 / 0.56);
+    --glass-strong: rgb(255 255 255 / 0.8);
+    --glass-edge: rgb(255 255 255 / 0.75);
+    --glass-shadow: 0 1px 2px rgb(60 50 90 / 0.05), 0 10px 34px rgb(60 50 90 / 0.09);
 
     --shadow-ink: 0 3px 20px hsl(0 0% 0% / 0.15);
     .focus-visible\:shadow-ink-lift:focus-visible,
@@ -28,7 +39,7 @@ All colors MUST be HSL. */
 
     --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
-    --radius: 5rem;
+    --radius: 0.75rem;
   }
 
   .dark {
@@ -39,6 +50,16 @@ All colors MUST be HSL. */
     --gradient-overlay: linear-gradient(180deg, hsl(var(--gradient-start)), hsl(246 38% 29%) 28%, hsl(296 26% 35%) 54%, hsl(4 35% 52%) 78%, hsl(var(--gradient-end)));
 
     --border: 0 0% 100% / 0.15;
+    --ink: 32 60% 95%;
+    --ink-opacity: 0.9;
+    --primary: 33 100% 80%;
+    --destructive: 14 100% 80%;
+    --accent-solid: 255 220 176;
+    --on-accent: 45 32 58;
+    --glass: rgb(17 20 52 / 0.44);
+    --glass-strong: rgb(20 22 56 / 0.68);
+    --glass-edge: rgb(255 255 255 / 0.13);
+    --glass-shadow: 0 1px 2px rgb(8 8 30 / 0.12), 0 12px 38px rgb(8 8 30 / 0.2);
 
     --shadow-ink: 0 3px 20px hsl(0 0% 0% / 0.25);
     .focus-visible\:shadow-ink-lift:focus-visible,
@@ -126,4 +147,34 @@ All colors MUST be HSL. */
     inset: 0 0 auto;
     height: 100vh;
   }
+
+  /* No blur: the sky is already soft, so its light and grain come through as they are. */
+  .glass {
+    background: var(--glass);
+    border: 1px solid var(--glass-edge);
+    box-shadow: var(--glass-shadow);
+  }
+  .glass-strong {
+    background: var(--glass-strong);
+    border: 1px solid var(--glass-edge);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: blur(14px) saturate(1.3);
+    -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  }
+  .fade-scroll {
+    mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent);
+    -webkit-mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  }
+  .scrollbar-none { scrollbar-width: none; }
+  .scrollbar-none::-webkit-scrollbar { display: none; }
+
+  /* The wait for an answer: a sun that keeps rising over a small horizon. */
+  .thinking-sun { position: relative; width: 44px; height: 22px; overflow: hidden; border-bottom: 1.5px solid hsl(var(--ink) / 0.35); }
+  .thinking-sun::before {
+    content: ""; position: absolute; left: 13px; top: 4px; width: 18px; height: 18px; border-radius: 50%;
+    background: #ffb866; box-shadow: 0 0 14px 3px rgb(255 184 102 / 0.65);
+    animation: sun-breathe 2.6s ease-in-out infinite;
+  }
+  @keyframes sun-breathe { 0%, 100% { transform: translateY(15px); } 50% { transform: translateY(1px); } }
+  @media (prefers-reduced-motion: reduce) { .thinking-sun::before { animation: none; transform: translateY(6px); } }
 }

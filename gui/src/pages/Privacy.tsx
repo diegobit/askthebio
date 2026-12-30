@@ -1,3 +1,4 @@
+import { ArrowLeft } from "lucide-react";
 import { Link } from "react-router-dom";
 import { AppBackdrop } from "@/components/AppBackdrop";
 
@@ -6,16 +7,19 @@ const Privacy = () => {
     <main className="relative min-h-screen overflow-hidden">
       <AppBackdrop />
 
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-3xl flex-col px-6 pt-[calc(4rem+env(safe-area-inset-top))] pb-[calc(4rem+env(safe-area-inset-bottom))] space-y-6">
-        <div className="rounded-3xl bg-white/85 dark:bg-gray-800/75 backdrop-blur-sm border border-border px-8 py-10 shadow-ink">
-          <h1 className="text-4xl font-semibold text-black/80 dark:text-white/85">Privacy Notice</h1>
-          <p className="mt-3 text-base text-black/70 dark:text-white/75">
-            ⚠️ Please avoid sharing personal or sensitive info.
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-3xl flex-col px-4 sm:px-6 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(4rem+env(safe-area-inset-bottom))] space-y-3">
+        <Link to="/" className="-ml-1 inline-flex h-11 items-center gap-2 self-start rounded-full px-3 text-base text-ink hover:bg-night/10">
+          <ArrowLeft className="h-5 w-5" /> Back to the chat
+        </Link>
+        <div className="glass rounded-[1.8rem] px-6 py-8 sm:px-10 sm:py-10">
+          <h1 className="font-cursive text-5xl font-semibold text-ink">Privacy</h1>
+          <p className="mt-5 rounded-2xl bg-night/10 px-5 py-3.5 text-base text-ink">
+            Please avoid sharing personal or sensitive info.
           </p>
 
-          <div className="mt-6 space-y-4 text-base text-black/70 dark:text-white/75 leading-relaxed">
+          <div className="mt-6 space-y-4 text-base text-ink leading-relaxed">
             <section>
-              <h2 className="text-xl font-semibold text-black/85 dark:text-white/85">Data controller</h2>
+              <h2 className="text-xl font-semibold text-ink">Data controller</h2>
               <p className="mt-1">
                 This site is operated by <strong>Diego Giorgini</strong>.
               </p>
@@ -23,7 +27,7 @@ const Privacy = () => {
                 Contact:{" "}
                 <a
                   href="mailto:privacy@diegobit.com"
-                  className="text-black/75 underline underline-offset-4 transition hover:text-black dark:text-white/80 dark:hover:text-white"
+                  className="text-primary underline underline-offset-4"
                 >
                   email me
                 </a>
@@ -31,7 +35,7 @@ const Privacy = () => {
             </section>
 
             <section>
-              <h2 className="text-xl font-semibold text-black/85 dark:text-white/85">What data is processed</h2>
+              <h2 className="text-xl font-semibold text-ink">What data is processed</h2>
               <ul className="mt-2 list-disc space-y-2 pl-5">
                 <li>
                   The <strong>text you type</strong> into the input box (both to send it to the AI model and for
@@ -48,7 +52,7 @@ const Privacy = () => {
             </section>
 
             <section>
-              <h2 className="text-xl font-semibold text-black/85 dark:text-white/85">How your data is used</h2>
+              <h2 className="text-xl font-semibold text-ink">How your data is used</h2>
               <ul className="mt-2 list-disc space-y-2 pl-5">
                 <li>
                   To send your message to <strong>OpenAI</strong> and return an answer.
@@ -65,7 +69,7 @@ const Privacy = () => {
             </section>
 
             <section>
-              <h2 className="text-xl font-semibold text-black/85 dark:text-white/85">Legal basis (GDPR)</h2>
+              <h2 className="text-xl font-semibold text-ink">Legal basis (GDPR)</h2>
               <ul className="mt-2 list-disc space-y-2 pl-5">
                 <li>
                   Providing the AI answers:{" "}
@@ -79,7 +83,7 @@ const Privacy = () => {
             </section>
 
             <section>
-              <h2 className="text-xl font-semibold text-black/85 dark:text-white/85">Providers</h2>
+              <h2 className="text-xl font-semibold text-ink">Providers</h2>
               <ul className="mt-2 list-disc space-y-2 pl-5">
                 <li>
                   <strong>OpenAI</strong> processes your messages to generate answers and may keep them for up to 30&nbsp;days to
@@ -93,7 +97,7 @@ const Privacy = () => {
             </section>
 
             <section>
-              <h2 className="text-xl font-semibold text-black/85 dark:text-white/85">Cookies and tracking</h2>
+              <h2 className="text-xl font-semibold text-ink">Cookies and tracking</h2>
               <ul className="mt-2 list-disc space-y-2 pl-5">
                 <li>
                   No <strong>analytics or advertising cookies</strong> and no third-party tracking are used.
@@ -106,7 +110,7 @@ const Privacy = () => {
             </section>
 
             <section>
-              <h2 className="text-xl font-semibold text-black/85 dark:text-white/85">Logs and retention</h2>
+              <h2 className="text-xl font-semibold text-ink">Logs and retention</h2>
               <ul className="mt-2 list-disc space-y-2 pl-5">
                 <li>
                   Your message and related technical metadata are stored in an application log in{" "}
@@ -124,7 +128,7 @@ const Privacy = () => {
             </section>
 
             <section>
-              <h2 className="text-xl font-semibold text-black/85 dark:text-white/85">Your rights</h2>
+              <h2 className="text-xl font-semibold text-ink">Your rights</h2>
               <p className="mt-2">
                 If you are in the EU/EEA, you can request access, correction, deletion or restriction of your personal
                 data, and object to processing based on legitimate interest.
@@ -133,7 +137,7 @@ const Privacy = () => {
                 To exercise your rights,{" "}
                 <a
                   href="mailto:privacy@diegobit.com"
-                  className="text-black/75 underline underline-offset-4 transition hover:text-black dark:text-white/80 dark:hover:text-white"
+                  className="text-primary underline underline-offset-4"
                 >
                   send an email
                 </a>
@@ -143,14 +147,6 @@ const Privacy = () => {
           </div>
         </div>
 
-        <div className="mt-6">
-          <Link
-            to="/"
-            className="text-black/70 underline underline-offset-4 transition hover:text-black dark:text-white/80 dark:hover:text-white"
-          >
-            Back to home
-          </Link>
-        </div>
       </div>
     </main>
   );
