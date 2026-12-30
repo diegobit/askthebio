@@ -115,12 +115,8 @@ describe("ChatView", () => {
   });
 
   it("handles multi-turn conversation and sends previous turns without empty assistant", async () => {
-    const chunk1 = JSON.stringify({
-      candidates: [{ content: { parts: [{ text: "Diego is an engineer." }] } }],
-    });
-    const chunk2 = JSON.stringify({
-      candidates: [{ content: { parts: [{ text: "He lives in Italy." }] } }],
-    });
+    const chunk1 = JSON.stringify({ text: "Diego is an engineer." });
+    const chunk2 = JSON.stringify({ text: "He lives in Italy." });
 
     vi.mocked(fetch)
       .mockResolvedValueOnce(sseResponse([`data: ${chunk1}\n\n`, "data: [DONE]\n\n"]))
@@ -183,7 +179,7 @@ describe("ChatView", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     await waitFor(() => {
-      expect(screen.getByTestId("chat-error")).toHaveTextContent("Server error");
+      expect(screen.getByTestId("chat-error")).toHaveTextContent("I can't answer right now");
     });
 
     expect(screen.queryByTestId("chat-response")).not.toBeInTheDocument();
@@ -236,16 +232,11 @@ describe("ChatView", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("renders snapshot chunks Hel then Hello as single Hello, not HelHello", async () => {
-    const chunk1 = JSON.stringify({
-      candidates: [{ content: { parts: [{ text: "Hel" }] } }],
-    });
-    const chunk2 = JSON.stringify({
-      candidates: [{ content: { parts: [{ text: "Hello" }] } }],
-    });
+  it("keeps repeated words and letters when they arrive as separate chunks", async () => {
+    const answer = ["The", " cat", " and", " the", " dog", " and", " the", " bird", " fall", "l", "ed"];
 
     vi.mocked(fetch).mockResolvedValueOnce(
-      sseResponse([`data: ${chunk1}\n\n`, `data: ${chunk2}\n\n`, "data: [DONE]\n\n"])
+      sseResponse([...answer.map((text) => `data: ${JSON.stringify({ text })}\n\n`), "data: [DONE]\n\n"])
     );
 
     render(<ChatView />);
@@ -255,19 +246,53 @@ describe("ChatView", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     await waitFor(() => {
-      const response = screen.getByTestId("chat-response");
-      expect(response).toHaveTextContent(/^Hello$/);
-      expect(response).not.toHaveTextContent("HelHello");
+      expect(screen.getByTestId("chat-response")).toHaveTextContent(/^The cat and the dog and the bird fallled$/);
     });
   });
 
+  it("keeps the partial answer and shows an error when the stream fails midway", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      sseResponse(['data: {"text":"Diego is"}\n\n', 'data: {"error":"upstream_unavailable"}\n\n', "data: [DONE]\n\n"])
+    );
+
+    render(<ChatView />);
+    const input = screen.getByTestId("prompt-input");
+
+    fireEvent.change(input, { target: { value: "Hi" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-error")).toHaveTextContent("I can't answer right now");
+    });
+    expect(screen.getByTestId("chat-response")).toHaveTextContent(/^Diego is$/);
+  });
+
+  it("does not send an empty assistant message on the turn after an empty answer", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(sseResponse(["data: [DONE]\n\n"]))
+      .mockResolvedValueOnce(sseResponse(['data: {"text":"Hello"}\n\n', "data: [DONE]\n\n"]));
+
+    render(<ChatView />);
+    const input = screen.getByTestId("prompt-input");
+
+    fireEvent.change(input, { target: { value: "First" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(screen.getByTestId("chat-error")).toBeInTheDocument());
+
+    fireEvent.change(input, { target: { value: "Second" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(screen.getByTestId("chat-response")).toHaveTextContent(/^Hello$/));
+
+    const body = JSON.parse(vi.mocked(fetch).mock.calls[1][1]?.body as string);
+    expect(body.messages).toEqual([
+      { role: "user", content: "First" },
+      { role: "user", content: "Second" },
+    ]);
+  });
+
   it("renders delta chunks He + llo as Hello", async () => {
-    const chunk1 = JSON.stringify({
-      candidates: [{ content: { parts: [{ text: "He" }] } }],
-    });
-    const chunk2 = JSON.stringify({
-      candidates: [{ content: { parts: [{ text: "llo" }] } }],
-    });
+    const chunk1 = JSON.stringify({ text: "He" });
+    const chunk2 = JSON.stringify({ text: "llo" });
 
     vi.mocked(fetch).mockResolvedValueOnce(
       sseResponse([`data: ${chunk1}\n\n`, `data: ${chunk2}\n\n`, "data: [DONE]\n\n"])
@@ -286,12 +311,8 @@ describe("ChatView", () => {
   });
 
   it("stops reading when [DONE] is encountered", async () => {
-    const chunk1 = JSON.stringify({
-      candidates: [{ content: { parts: [{ text: "Hello" }] } }],
-    });
-    const chunkAfterDone = JSON.stringify({
-      candidates: [{ content: { parts: [{ text: " should not appear" }] } }],
-    });
+    const chunk1 = JSON.stringify({ text: "Hello" });
+    const chunkAfterDone = JSON.stringify({ text: " should not appear" });
 
     vi.mocked(fetch).mockResolvedValueOnce(
       sseResponse([
@@ -335,7 +356,7 @@ describe("ChatView", () => {
     });
   });
 
-  it("shows failure message without blanking the page on generic non-OK response", async () => {
+  it("shows a friendly message, not the raw body, on a generic non-OK response", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       new Response("Internal Server Error", {
         status: 500,
@@ -350,7 +371,8 @@ describe("ChatView", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     await waitFor(() => {
-      expect(screen.getByTestId("chat-error")).toHaveTextContent("Internal Server Error");
+      expect(screen.getByTestId("chat-error")).toHaveTextContent("I can't answer right now");
+      expect(screen.getByTestId("chat-error")).not.toHaveTextContent("Internal Server Error");
     });
 
     expect(screen.getByRole("heading", { level: 2, name: appConfig.personaName })).toBeInTheDocument();
