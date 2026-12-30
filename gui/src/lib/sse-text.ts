@@ -36,19 +36,8 @@ export function extractTextFromPayload(payload: unknown): string {
   return "";
 }
 
-export function mergeSseText(currentText: string, incomingText: string): string {
-  if (!incomingText) return currentText;
-  if (!currentText) return incomingText;
-  if (incomingText.startsWith(currentText)) return incomingText;
-  if (currentText.includes(incomingText)) return currentText;
-
-  let overlap = 0;
-  const maxOverlap = Math.min(currentText.length, incomingText.length);
-  for (let i = maxOverlap; i > 0; i--) {
-    if (incomingText.startsWith(currentText.slice(-i))) {
-      overlap = i;
-      break;
-    }
-  }
-  return `${currentText}${incomingText.slice(overlap)}`;
+export function extractErrorFromPayload(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const { error } = payload as Record<string, unknown>;
+  return typeof error === "string" && error ? error : null;
 }

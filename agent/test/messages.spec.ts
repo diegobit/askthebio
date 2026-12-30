@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   normalizeMessages,
   truncateMessages,
-  toGeminiContents,
   ChatMessage,
 } from "../src/messages";
 
@@ -100,21 +99,6 @@ describe("messages module", () => {
       ];
       const truncated = truncateMessages(messages, 2);
       expect(truncated).toHaveLength(0);
-    });
-  });
-
-  describe("toGeminiContents", () => {
-    it("maps user to user and assistant to model with parts", () => {
-      const contents = toGeminiContents([
-        { role: "user", content: "u1" },
-        { role: "assistant", content: "a1" },
-        { role: "user", content: "u2" },
-      ]);
-      expect(contents).toEqual([
-        { role: "user", parts: [{ text: "u1" }] },
-        { role: "model", parts: [{ text: "a1" }] },
-        { role: "user", parts: [{ text: "u2" }] },
-      ]);
     });
   });
 });

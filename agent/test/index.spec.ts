@@ -1,12 +1,55 @@
 import { env, fetchMock, SELF } from 'cloudflare:test';
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import { buildSystemPrompt } from '../src/prompt';
+
+function sse(events: object[]): string {
+	return events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
+}
+
+/** A minimal OpenAI Responses API stream that emits the given text deltas. */
+function openAIStream(...deltas: string[]): string {
+	const usage = { input_tokens: 10, output_tokens: 5, total_tokens: 15 };
+	const message = { type: 'message', id: 'msg_1', role: 'assistant', content: [] };
+	return sse([
+		{ type: 'response.created', response: { id: 'resp_1', created_at: 0, model: 'gpt-6.1-terra' } },
+		{ type: 'response.output_item.added', output_index: 0, item: message },
+		...deltas.map((delta) => ({ type: 'response.output_text.delta', item_id: 'msg_1', output_index: 0, content_index: 0, delta })),
+		{ type: 'response.output_item.done', output_index: 0, item: message },
+		{ type: 'response.completed', response: { id: 'resp_1', usage } },
+	]);
+}
+
+function mockOpenAI(status: number, reply: string, contentType = 'text/event-stream') {
+	const captured: { body: any } = { body: null };
+	fetchMock
+		.get('https://api.openai.com')
+		.intercept({
+			path: '/v1/responses',
+			method: 'POST',
+			body: (b: string) => {
+				captured.body = JSON.parse(b);
+				return true;
+			},
+		})
+		.reply(status, reply, { headers: { 'Content-Type': contentType } });
+	return captured;
+}
+
+function postChat(body: unknown) {
+	return SELF.fetch('https://example.com/chat', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(body),
+	});
+}
 
 describe('Worker /chat API', () => {
 	beforeAll(() => {
 		fetchMock.activate();
 		fetchMock.disableNetConnect();
 	});
+
+	afterEach(() => fetchMock.assertNoPendingInterceptors());
 
 	beforeEach(async () => {
 		await env.R2.put(env.CONTEXT_KEY, '# Diego Giorgini\nDiego Giorgini is a software engineer.');
@@ -32,89 +75,78 @@ describe('Worker /chat API', () => {
 		expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
 	});
 
-	it('handles POST /chat with prompt alias and streams Gemini response', async () => {
-		let capturedPath = '';
-		let capturedBody: any = null;
+	it('sends the prompt alias, context and settings to OpenAI and streams text deltas', async () => {
+		const request = mockOpenAI(200, openAIStream('Diego is ', 'an engineer.'));
 
-		fetchMock
-			.get('https://generativelanguage.googleapis.com')
-			.intercept({
-				path: (p: string) => {
-					capturedPath = p;
-					return true;
-				},
-				method: 'POST',
-				body: (b: string) => {
-					capturedBody = JSON.parse(b);
-					return true;
-				},
-			})
-			.reply(200, 'data: {"candidates":[{"content":{"parts":[{"text":"Diego is an engineer."}]}}]}\n\n', {
-				headers: { 'Content-Type': 'text/event-stream' },
-			});
-
-		const res = await SELF.fetch('https://example.com/chat', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ prompt: 'Who is Diego?' }),
-		});
+		const res = await postChat({ prompt: 'Who is Diego?', max_tokens: 999999 });
 
 		expect(res.status).toBe(200);
 		expect(res.headers.get('Content-Type')).toContain('text/event-stream');
 		expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
-		const text = await res.text();
-		expect(text).toContain('Diego is an engineer.');
+		expect(await res.text()).toBe('data: {"text":"Diego is "}\n\ndata: {"text":"an engineer."}\n\ndata: [DONE]\n\n');
 
-		expect(capturedPath).toContain('models/gemini-3.8-flash');
-		expect(capturedPath).toContain(env.GEMINI_MODEL);
-		expect(capturedBody.contents[0].role).toBe('user');
-		expect(capturedBody.contents[0].parts[0].text).toBe('Who is Diego?');
-		expect(capturedBody.systemInstruction.role).toBe('system');
-		expect(capturedBody.systemInstruction.parts[0].text).toContain('AskTheBio');
-		expect(capturedBody.systemInstruction.parts[0].text).toContain('Diego Giorgini is a software engineer.');
+		const body = request.body;
+		expect(body.model).toBe('gpt-6.1-terra');
+		expect(body.model).toBe(env.MODEL);
+		expect(body.stream).toBe(true);
+		expect(body.store).toBe(false);
+		expect(body.reasoning).toEqual({ effort: 'low' });
+		expect(body.max_output_tokens).toBe(env.MAX_OUTPUT_TOKENS);
+		expect(body).not.toHaveProperty('temperature');
+		const input = JSON.stringify(body.input);
+		expect(input).toContain('AskTheBio');
+		expect(input).toContain('Diego Giorgini is a software engineer.');
+		expect(input).toContain('Who is Diego?');
 	});
 
-	it('handles multi-turn POST /chat and sends user, model, user contents to Gemini', async () => {
-		let capturedBody: any = null;
+	it('sends multi-turn history to OpenAI in order', async () => {
+		const request = mockOpenAI(200, openAIStream('Turn 2 answer.'));
 
-		fetchMock
-			.get('https://generativelanguage.googleapis.com')
-			.intercept({
-				path: () => true,
-				method: 'POST',
-				body: (b: string) => {
-					capturedBody = JSON.parse(b);
-					return true;
-				},
-			})
-			.reply(200, 'data: {"candidates":[{"content":{"parts":[{"text":"Turn 2 answer."}]}}]}\n\n', {
-				headers: { 'Content-Type': 'text/event-stream' },
-			});
-
-		const res = await SELF.fetch('https://example.com/chat', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				messages: [
-					{ role: 'user', content: 'Who is Diego?' },
-					{ role: 'assistant', content: 'Diego is an engineer.' },
-					{ role: 'user', content: 'What does he do?' },
-				],
-			}),
+		const res = await postChat({
+			messages: [
+				{ role: 'user', content: 'Who is Diego?' },
+				{ role: 'assistant', content: 'Diego is an engineer.' },
+				{ role: 'user', content: 'What does he do?' },
+			],
 		});
 
-		expect(res.status).toBe(200);
-		const text = await res.text();
-		expect(text).toContain('Turn 2 answer.');
-
-		expect(capturedBody.contents).toEqual([
-			{ role: 'user', parts: [{ text: 'Who is Diego?' }] },
-			{ role: 'model', parts: [{ text: 'Diego is an engineer.' }] },
-			{ role: 'user', parts: [{ text: 'What does he do?' }] },
+		expect(await res.text()).toContain('Turn 2 answer.');
+		expect(request.body.input.slice(1)).toEqual([
+			{ role: 'user', content: [{ type: 'input_text', text: 'Who is Diego?' }] },
+			{ role: 'assistant', content: 'Diego is an engineer.' },
+			{ role: 'user', content: [{ type: 'input_text', text: 'What does he do?' }] },
 		]);
 	});
 
-	it('returns 400 empty_prompt on empty body, {}, and { prompt: "" } without calling Gemini', async () => {
+	it('returns 502 without leaking provider details when OpenAI rejects the request', async () => {
+		mockOpenAI(402, JSON.stringify({ error: { message: 'Your credits are depleted', type: 'billing', code: 'billing' } }), 'application/json');
+
+		const res = await postChat({ prompt: 'Who is Diego?' });
+
+		expect(res.status).toBe(502);
+		expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+		expect(await res.json()).toEqual({ error: 'upstream_unavailable' });
+	});
+
+	it('reports an error when the OpenAI stream is cut off mid-answer', async () => {
+		const complete = openAIStream('Diego is');
+		mockOpenAI(200, complete.slice(0, complete.indexOf('data: {"type":"response.output_item.done"')));
+
+		const res = await postChat({ prompt: 'Who is Diego?' });
+
+		expect(await res.text()).toBe('data: {"text":"Diego is"}\n\ndata: {"error":"upstream_unavailable"}\n\ndata: [DONE]\n\n');
+	});
+
+	it('returns 502 when OpenAI completes without any text', async () => {
+		mockOpenAI(200, openAIStream());
+
+		const res = await postChat({ prompt: 'Who is Diego?' });
+
+		expect(res.status).toBe(502);
+		expect(await res.json()).toEqual({ error: 'upstream_unavailable' });
+	});
+
+	it('returns 400 empty_prompt on empty body, {}, and { prompt: "" } without calling OpenAI', async () => {
 		for (const body of ['', '{}', JSON.stringify({ prompt: '' }), JSON.stringify({ prompt: '   ' })]) {
 			const res = await SELF.fetch('https://example.com/chat', {
 				method: 'POST',
@@ -129,7 +161,7 @@ describe('Worker /chat API', () => {
 		}
 	});
 
-	it('returns 400 invalid_messages on invalid messages array without calling Gemini', async () => {
+	it('returns 400 invalid_messages on invalid messages array without calling OpenAI', async () => {
 		const invalidPayloads = [
 			{ messages: [{ role: 'assistant', content: 'x' }] },
 			{ messages: [{ role: 'user', content: '' }] },

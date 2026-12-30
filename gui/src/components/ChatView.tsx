@@ -5,7 +5,7 @@ import remarkGfm from "remark-gfm";
 import { AppBackdrop } from "@/components/AppBackdrop";
 import { Composer } from "@/components/Composer";
 import { appConfig } from "@/lib/app-config";
-import { extractTextFromPayload, mergeSseText } from "@/lib/sse-text";
+import { extractErrorFromPayload, extractTextFromPayload } from "@/lib/sse-text";
 import { ChatMessage, truncateMessages } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +45,8 @@ const markdownComponents: Components = {
   strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
   em: ({ children }) => <em className="italic text-ink">{children}</em>,
 };
+
+const UNAVAILABLE_MESSAGE = "I can't answer right now. Please try again in a little while.";
 
 const ChatView = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -104,10 +106,10 @@ const ChatView = () => {
       });
 
       if (!response.ok) {
-        const fallbackMessage = `Request failed with status ${response.status}`;
         const errorBody = await response.text().catch(() => "");
+        console.error(`Chat request failed with status ${response.status}`, errorBody);
 
-        let formattedMessage = fallbackMessage;
+        let formattedMessage = UNAVAILABLE_MESSAGE;
 
         if (errorBody) {
           try {
@@ -118,11 +120,9 @@ const ChatView = () => {
 
             if (parsedBody.error === "rate_limited") {
               formattedMessage = "Oops! You've hit the rate limit. Please wait a bit... don't make me poor 🥺";
-            } else if (parsedBody.error) {
-              formattedMessage = parsedBody.error;
             }
           } catch {
-            formattedMessage = errorBody || fallbackMessage;
+            // Not our JSON: keep the friendly message, the raw body is logged above.
           }
         }
 
@@ -138,16 +138,13 @@ const ChatView = () => {
       let buffered = "";
       let pendingPayload = "";
       let liveText = "";
+      let streamError: string | null = null;
       let shouldTerminate = false;
 
       const emitText = (text: string) => {
         if (!text) return;
-        const nextText = mergeSseText(liveText, text);
-        if (nextText === liveText) {
-          return;
-        }
-
-        liveText = nextText;
+        liveText += text;
+        const nextText = liveText;
         setMessages((prev) => {
           if (prev.length === 0) return prev;
           const updated = [...prev];
@@ -159,13 +156,18 @@ const ChatView = () => {
         });
       };
 
+      const handlePayload = (parsed: unknown) => {
+        streamError ??= extractErrorFromPayload(parsed);
+        emitText(extractTextFromPayload(parsed));
+      };
+
       const parseAndEmit = (rawPayload: string): boolean => {
         const payload = pendingPayload ? pendingPayload + rawPayload : rawPayload;
         pendingPayload = "";
 
         try {
           const parsed = JSON.parse(payload);
-          emitText(extractTextFromPayload(parsed));
+          handlePayload(parsed);
           return true;
         } catch (_) {
           // fall through to incremental parsing
@@ -178,7 +180,7 @@ const ChatView = () => {
             if (!trimmed) continue;
             try {
               const parsed = JSON.parse(trimmed);
-              emitText(extractTextFromPayload(parsed));
+              handlePayload(parsed);
               parsedAny = true;
             } catch {
               pendingPayload += trimmed;
@@ -264,6 +266,12 @@ const ChatView = () => {
       if (shouldTerminate && reader) {
         await reader.cancel().catch(() => undefined);
       }
+
+      // An empty bubble left in the history would make the worker reject every later turn.
+      if (streamError || !liveText.trim()) {
+        console.error("Chat stream failed", streamError ?? "empty answer");
+        throw new Error(UNAVAILABLE_MESSAGE);
+      }
     } catch (err) {
       if (reader) {
         await reader.cancel().catch(() => undefined);
@@ -273,7 +281,7 @@ const ChatView = () => {
       }
       console.error(err);
       setMessages((prev) => {
-        if (prev.length > 0 && prev[prev.length - 1].role === "assistant" && !prev[prev.length - 1].content) {
+        if (prev.length > 0 && prev[prev.length - 1].role === "assistant" && !prev[prev.length - 1].content.trim()) {
           return prev.slice(0, -1);
         }
         return prev;

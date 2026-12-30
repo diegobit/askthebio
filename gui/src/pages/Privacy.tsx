@@ -51,7 +51,7 @@ const Privacy = () => {
               <h2 className="text-xl font-semibold text-black/85 dark:text-white/85">How your data is used</h2>
               <ul className="mt-2 list-disc space-y-2 pl-5">
                 <li>
-                  To send your message to <strong>Google Gemini</strong> and return an answer.
+                  To send your message to <strong>OpenAI</strong> and return an answer.
                 </li>
                 <li>
                   To protect the service from abuse and manage costs (e.g. rate limiting based on IP and request
@@ -82,7 +82,8 @@ const Privacy = () => {
               <h2 className="text-xl font-semibold text-black/85 dark:text-white/85">Providers</h2>
               <ul className="mt-2 list-disc space-y-2 pl-5">
                 <li>
-                  <strong>Google (Gemini)</strong> processes your messages to generate answers.
+                  <strong>OpenAI</strong> processes your messages to generate answers and may keep them for up to 30&nbsp;days to
+                  monitor abuse.
                 </li>
                 <li>
                   <strong>Cloudflare</strong> (Pages, Workers, KV storage, security features) processes IP, request
