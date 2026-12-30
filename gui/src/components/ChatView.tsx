@@ -66,6 +66,9 @@ const STARTERS = [
 /** Within this many px of the end, the reader is following the answer as it comes in. */
 const FOLLOW_PX = 80;
 
+/** The reading column. What scrolls is as wide as the page, so the cards' shadows are never cut. */
+const COLUMN = "mx-auto w-full max-w-[44rem] px-4 sm:px-6";
+
 const UNAVAILABLE_MESSAGE = "I can't answer right now. Please try again in a little while.";
 
 const ChatView = () => {
@@ -351,7 +354,7 @@ const ChatView = () => {
 
       <div
         className={cn(
-          "relative z-10 mx-auto flex h-full max-w-[44rem] flex-col px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)] sm:px-6",
+          "relative z-10 flex h-full flex-col pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]",
           !talking && "scrollbar-none overflow-y-auto"
         )}
       >
@@ -388,57 +391,59 @@ const ChatView = () => {
             onScroll={({ currentTarget: list }) => {
               followRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < FOLLOW_PX;
             }}
-            className="fade-scroll scrollbar-none -mx-4 min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-7 sm:-mx-6 sm:px-6"
+            className="fade-scroll scrollbar-none min-h-0 flex-1 overflow-y-auto overscroll-contain"
           >
-            {messages.map((msg, idx) =>
-              msg.role === "user" ? (
-                <div key={idx} className="flex justify-end pt-2">
-                  <div
-                    data-testid="user-message"
-                    className="max-w-[82%] whitespace-pre-wrap break-words rounded-[1.4rem] rounded-br-[6px] bg-night px-5 py-2.5 text-base leading-relaxed text-on-night"
-                  >
-                    {msg.content}
+            <div className={cn(COLUMN, "space-y-5 py-7")}>
+              {messages.map((msg, idx) =>
+                msg.role === "user" ? (
+                  <div key={idx} className="flex justify-end pt-2">
+                    <div
+                      data-testid="user-message"
+                      className="max-w-[82%] whitespace-pre-wrap break-words rounded-[1.4rem] rounded-br-[6px] bg-night px-5 py-2.5 text-base leading-relaxed text-on-night"
+                    >
+                      {msg.content}
+                    </div>
                   </div>
-                </div>
-              ) : msg.content ? (
-                <div
-                  key={idx}
-                  data-testid="chat-response"
-                  className="glass break-words rounded-[1.6rem] rounded-tl-[6px] px-6 py-5 font-serif text-[1.1875rem] leading-[1.6] text-ink"
-                >
-                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents} skipHtml>
-                    {msg.content}
-                  </ReactMarkdown>
-                </div>
-              ) : (
-                <div key={idx} role="status" className="flex items-center gap-4 px-2 py-2 font-serif text-lg italic text-ink">
-                  <span className="thinking-sun" aria-hidden="true" />
-                  Looking through {firstName}&rsquo;s story&hellip;
-                </div>
-              )
-            )}
+                ) : msg.content ? (
+                  <div
+                    key={idx}
+                    data-testid="chat-response"
+                    className="glass break-words rounded-[1.6rem] rounded-tl-[6px] px-6 py-5 font-serif text-[1.1875rem] leading-[1.6] text-ink"
+                  >
+                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents} skipHtml>
+                      {msg.content}
+                    </ReactMarkdown>
+                  </div>
+                ) : (
+                  <div key={idx} role="status" className="flex items-center gap-4 px-2 py-2 font-serif text-lg italic text-ink">
+                    <span className="thinking-sun" aria-hidden="true" />
+                    Looking through {firstName}&rsquo;s story&hellip;
+                  </div>
+                )
+              )}
 
-            {error && (
-              <div
-                data-testid="chat-error"
-                role="alert"
-                className="glass flex items-center gap-4 rounded-[1.6rem] rounded-tl-[6px] py-3 pl-5 pr-3 text-ink"
-              >
-                <CloudOff className="h-5 w-5 shrink-0 text-destructive" aria-hidden="true" />
-                <p className="flex-1 text-[15px] leading-snug">{error}</p>
-                <button
-                  type="button"
-                  onClick={retry}
-                  className="h-11 shrink-0 rounded-full bg-night/10 px-5 text-[15px] font-medium text-ink transition-colors hover:bg-night/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night/45"
+              {error && (
+                <div
+                  data-testid="chat-error"
+                  role="alert"
+                  className="glass flex items-center gap-4 rounded-[1.6rem] rounded-tl-[6px] py-3 pl-5 pr-3 text-ink"
                 >
-                  Try again
-                </button>
-              </div>
-            )}
+                  <CloudOff className="h-5 w-5 shrink-0 text-destructive" aria-hidden="true" />
+                  <p className="flex-1 text-[15px] leading-snug">{error}</p>
+                  <button
+                    type="button"
+                    onClick={retry}
+                    className="h-11 shrink-0 rounded-full bg-night/10 px-5 text-[15px] font-medium text-ink transition-colors hover:bg-night/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night/45"
+                  >
+                    Try again
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
-        <div className={cn("shrink-0", talking ? "pt-2" : "pt-9")}>
+        <div className={cn(COLUMN, "shrink-0", talking ? "pt-2" : "pt-9")}>
           <Composer
             value={message}
             onChange={setMessage}
