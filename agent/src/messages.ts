@@ -5,13 +5,6 @@ export interface ChatMessage {
   content: string;
 }
 
-export type GeminiRole = "user" | "model";
-
-export interface GeminiContent {
-  role: GeminiRole;
-  parts: [{ text: string }];
-}
-
 export type NormalizeResult =
   | { ok: true; messages: ChatMessage[] }
   | { ok: false; error: "empty_prompt" | "invalid_messages" };
@@ -53,11 +46,4 @@ export function truncateMessages(messages: ChatMessage[], max = 20): ChatMessage
     slice.shift();
   }
   return slice;
-}
-
-export function toGeminiContents(messages: ChatMessage[]): GeminiContent[] {
-  return messages.map((m) => ({
-    role: m.role === "user" ? "user" : "model",
-    parts: [{ text: m.content }],
-  }));
 }

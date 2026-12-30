@@ -8,12 +8,12 @@ bucket_name = "askthebio-data"
 preview_bucket_name = "askthebio-data-preview"
 
 [vars]
-GEMINI_MODEL = "gemini-3.8-flash"
+MODEL = "gpt-6.1-terra"
 PERSON_NAME = "Diego Giorgini"
 CONTEXT_KEY = "diego-giorgini-y4tfirbg/latest/extraction.md"
 CONTEXT_SNIPPET_LENGTH = 500000
 MAX_OUTPUT_TOKENS = 8192
-LOG_GEMINI_IO = "true"
+LOG_CHAT_IO = "true"
 
 [[kv_namespaces]]
 binding = "LOGS_KV"

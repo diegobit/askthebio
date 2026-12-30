@@ -18,7 +18,7 @@ Extract information from your socials/personal blogs into a JSON or markdown fil
 
 ### agent/
 
-The agent service which receives the user question and routes the request to Gemini (`gemini-3.8-flash`). Deployed as Cloudflare Worker `askthebio-agent`.
+The agent service which receives the user question and routes the request to OpenAI (`gpt-6.1-terra`) through the Vercel AI SDK. Deployed as Cloudflare Worker `askthebio-agent`.
 
 ### gui/
 

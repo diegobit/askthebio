@@ -1,8 +1,12 @@
+import { createOpenAI, type OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
+import { streamText } from "ai";
 import { buildSystemPrompt } from "./prompt";
-import { normalizeMessages, truncateMessages, toGeminiContents } from "./messages";
+import { normalizeMessages, truncateMessages } from "./messages";
+import { createAnswerStream, UPSTREAM_UNAVAILABLE, type AnswerStream } from "./stream";
 
 const LOG_TTL_SECONDS = 60 * 60 * 24 * 90; // ~90 days
 const LOG_ENABLE_FLAG = "true";
+const DEFAULT_MODEL = "gpt-6.1-terra";
 
 export default {
   async fetch(req: Request, env: any, ctx: ExecutionContext): Promise<Response> {
@@ -66,66 +70,61 @@ export default {
     const defaultMaxTokens = Number.isFinite(envMaxTokens) && envMaxTokens > 0 ? envMaxTokens : 4096;
     const requestedMaxTokens = Number(body.max_tokens);
     const maxOutputTokens = Number.isFinite(requestedMaxTokens) && requestedMaxTokens > 0
-      ? requestedMaxTokens
+      ? Math.min(requestedMaxTokens, defaultMaxTokens)
       : defaultMaxTokens;
 
-    const model = env.GEMINI_MODEL ?? env.MODEL ?? "gemini-3.8-flash";
-    const url = new URL(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent`);
-    url.searchParams.set("key", env.GOOGLE_API_KEY);
-    url.searchParams.set("alt", "sse");
-
-    const contents = toGeminiContents(truncated);
+    const model = env.MODEL ?? DEFAULT_MODEL;
     const latestUserText = truncated[truncated.length - 1].content;
+    const shouldLog = String(env.LOG_CHAT_IO ?? "").toLowerCase() === LOG_ENABLE_FLAG && !!env.LOGS_KV;
 
-    const upstream = await fetch(url.toString(), {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "accept": "text/event-stream",
-      },
-      body: JSON.stringify({
-        systemInstruction: { role: "system", parts: [{ text: systemPrompt }] },
-        contents,
-        generationConfig: {
-          temperature: body.temperature ?? 0.7,
-          maxOutputTokens
-        }
-      }),
-      signal: req.signal,
-    });
+    const modelRequest = new AbortController();
+    const openai = createOpenAI({ apiKey: env.OPENAI_API_KEY });
 
-    if (!upstream.ok || !upstream.body) {
-      const errTxt = await upstream.text().catch(() => "");
-      return cors(new Response(`Upstream error ${upstream.status}: ${errTxt}`, { status: 502 }));
+    let answer: AnswerStream;
+    try {
+      const result = streamText({
+        model: openai(model),
+        instructions: systemPrompt,
+        messages: truncated,
+        maxOutputTokens,
+        maxRetries: 1,
+        abortSignal: modelRequest.signal,
+        onError: () => {}, // createAnswerStream surfaces errors; the default handler would log them twice
+        providerOptions: {
+          openai: {
+            reasoningEffort: "low",
+            reasoningSummary: null,
+            store: false, // don't keep visitors' conversations in OpenAI's response storage
+          } satisfies OpenAILanguageModelResponsesOptions,
+        },
+      });
+
+      answer = await createAnswerStream(result.stream);
+    } catch (error) {
+      console.error("Model request failed", error);
+      return cors(new Response(JSON.stringify({ error: UPSTREAM_UNAVAILABLE }), {
+        status: 502,
+        headers: { "Content-Type": "application/json" },
+      }));
     }
 
-    const upstreamBody = upstream.body as ReadableStream<Uint8Array>;
-
-    const shouldLog = String(env.LOG_GEMINI_IO ?? "").toLowerCase() === LOG_ENABLE_FLAG && !!env.LOGS_KV;
-    let responseStream: ReadableStream = upstreamBody;
-
-    if (shouldLog) {
-      const kv = env.LOGS_KV as KVNamespace;
-      const [clientStream, logStream] = upstreamBody.tee();
-      responseStream = clientStream;
-      const logPromise = collectAssistantText(logStream)
-        .then((assistantText) => logGeminiIo(kv, {
-          userText: latestUserText,
-          assistantText,
-          model,
-          contextVersion,
-          messageCount: truncated.length,
-        }))
-        .catch(() => {});
-      ctx?.waitUntil?.(logPromise);
-    }
+    ctx.waitUntil(answer.finished.then(async (assistantText) => {
+      modelRequest.abort(); // no-op after a full answer; stops token spend if the client left
+      if (!shouldLog) return;
+      await logChatIo(env.LOGS_KV, {
+        userText: latestUserText,
+        assistantText,
+        model,
+        contextVersion,
+        messageCount: truncated.length,
+      });
+    }));
 
     const h = new Headers();
     h.set("Content-Type", "text/event-stream; charset=utf-8");
     h.set("Cache-Control", "no-cache, no-transform");
     h.set("Connection", "keep-alive");
-    ["content-length", "content-encoding", "transfer-encoding"].forEach(k => h.delete(k));
-    return cors(new Response(responseStream, { status: 200, headers: h }));
+    return cors(new Response(answer.stream, { status: 200, headers: h }));
   },
 };
 
@@ -137,60 +136,7 @@ function cors(res: Response) {
   return new Response(res.body, { status: res.status, headers: h });
 }
 
-async function collectAssistantText(stream: ReadableStream<Uint8Array>): Promise<string> {
-  let buffer = "";
-  let assistantText = "";
-  const reader = stream
-    .pipeThrough(new TextDecoderStream())
-    .getReader();
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    if (value) buffer += value;
-
-    let splitIndex = buffer.indexOf("\n\n");
-    while (splitIndex !== -1) {
-      const eventChunk = buffer.slice(0, splitIndex);
-      buffer = buffer.slice(splitIndex + 2);
-      assistantText += extractTextFromEvent(eventChunk);
-      splitIndex = buffer.indexOf("\n\n");
-    }
-  }
-
-  if (buffer.trim()) assistantText += extractTextFromEvent(buffer);
-  return assistantText;
-}
-
-function extractTextFromEvent(eventChunk: string): string {
-  let collected = "";
-  const dataLines = eventChunk
-    .split("\n")
-    .map(line => line.trim())
-    .filter(line => line.startsWith("data:"))
-    .map(line => line.slice(5).trim())
-    .filter(Boolean);
-
-  for (const data of dataLines) {
-    if (data === "[DONE]") continue;
-    try {
-      const parsed = JSON.parse(data);
-      const parts = parsed?.candidates?.[0]?.content?.parts;
-      if (Array.isArray(parts)) {
-        for (const part of parts) {
-          const text = part?.text;
-          if (typeof text === "string") collected += text;
-        }
-      }
-    } catch {
-      // ignore malformed JSON chunks
-    }
-  }
-
-  return collected;
-}
-
-async function logGeminiIo(kv: KVNamespace, data: {
+async function logChatIo(kv: KVNamespace, data: {
   userText: string;
   assistantText: string;
   model: string;
@@ -223,5 +169,5 @@ function buildLogKey(): string {
   const min = String(now.getUTCMinutes()).padStart(2, "0");
   const ss = String(now.getUTCSeconds()).padStart(2, "0");
   const uuid = crypto.randomUUID();
-  return `gemini:${yyyy}${mm}${dd}T${hh}${min}${ss}:${uuid}`;
+  return `chat:${yyyy}${mm}${dd}T${hh}${min}${ss}:${uuid}`;
 }

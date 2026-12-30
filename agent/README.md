@@ -1,12 +1,12 @@
 # askthebio / agent
 
-Cloudflare Worker that exposes a `/chat` endpoint backed by Gemini (`gemini-3.8-flash`). It reads `extraction.md` from Cloudflare R2 (`askthebio-data`), streams SSE responses, rate-limits by IP, and optionally logs Gemini I/O to KV.
+Cloudflare Worker that exposes a `/chat` endpoint backed by OpenAI (`gpt-6.1-terra`) through the [Vercel AI SDK](https://ai-sdk.dev). It reads `extraction.md` from Cloudflare R2 (`askthebio-data`), streams SSE responses, rate-limits by IP, and optionally logs chat I/O to KV.
 
 ## Quick start
 - Requirements: Node 20+, `pnpm`, Cloudflare Wrangler.
 - Install deps: `pnpm install`
 - Cloudflare auth: `wrangler login` (once).
-- Set the Gemini API key secret: `wrangler secret put GOOGLE_API_KEY`.
+- Set the OpenAI API key secret: `wrangler secret put OPENAI_API_KEY` (for `pnpm dev`, put `OPENAI_API_KEY=...` in `agent/.env`).
 - Verify secrets: `wrangler secret list`.
 - Run locally: `pnpm dev`.
 - Run tests: `pnpm test`.
@@ -18,7 +18,7 @@ cd agent && pnpm deploy
 ```
 
 Deployed configuration (in `wrangler.toml`):
-- `GEMINI_MODEL`: `gemini-3.8-flash`
+- `MODEL`: `gpt-6.1-terra`
 - Production R2 bucket: `askthebio-data` (binding `R2`)
 - Preview R2 bucket: `askthebio-data-preview`
 - Context key: `diego-giorgini-y4tfirbg/latest/extraction.md`
@@ -35,7 +35,12 @@ Deployed configuration (in `wrangler.toml`):
   }
   ```
 - Single-turn backward compatibility: `{ "prompt": "..." }` is accepted as an alias for a single user message.
-- Response is `text/event-stream` with Gemini SSE tokens.
+- Response is `text/event-stream`, independent of the model provider: `data: {"text":"..."}` deltas to append in order, then `data: [DONE]`.
+- If the model fails before the first token, the response is `502 {"error":"upstream_unavailable"}`. If it fails mid-answer, the stream carries `data: {"error":"upstream_unavailable"}` before `[DONE]`. The underlying error is only in the worker logs (`wrangler tail`).
+
+## Switching model or provider
+- Another OpenAI model: change `MODEL` in `wrangler.toml`.
+- Another provider: add its AI SDK package (e.g. `@ai-sdk/google`), then swap `createOpenAI`, the API key and `providerOptions` in `src/index.ts`. The GUI needs no change.
 
 ## Storage (Cloudflare R2)
 - Production extraction data is read from bucket `askthebio-data`.
