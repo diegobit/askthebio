@@ -52,7 +52,10 @@ describe('Worker /chat API', () => {
 	afterEach(() => fetchMock.assertNoPendingInterceptors());
 
 	beforeEach(async () => {
-		await env.R2.put(env.CONTEXT_KEY, '# Diego Giorgini\nDiego Giorgini is a software engineer.');
+		await env.R2.put(env.CONTEXT_KEY, JSON.stringify({
+			website: { bio: 'Diego Giorgini is a software engineer.', unused: null },
+			posts: [{ title: 'Rivolo update!', snippet: 'Published 21 Jun 2026' }, {}],
+		}, null, 2));
 	});
 
 	it('responds with 204 and CORS headers on OPTIONS /chat', async () => {
@@ -95,8 +98,20 @@ describe('Worker /chat API', () => {
 		expect(body).not.toHaveProperty('temperature');
 		const input = JSON.stringify(body.input);
 		expect(input).toContain('AskTheBio');
-		expect(input).toContain('Diego Giorgini is a software engineer.');
+		expect(env.CONTEXT_KEY).toMatch(/extraction\.json$/);
+		expect(body.input[0].content).toContain(JSON.stringify({
+			website: { bio: 'Diego Giorgini is a software engineer.' },
+			posts: [{ title: 'Rivolo update!', snippet: 'Published 21 Jun 2026' }],
+		}));
 		expect(input).toContain('Who is Diego?');
+	});
+
+	it.each([null, '{invalid', '{}'])('rejects unavailable bio %j before calling OpenAI', async (bio) => {
+		if (bio === null) await env.R2.delete(env.CONTEXT_KEY);
+		else await env.R2.put(env.CONTEXT_KEY, bio);
+		const res = await postChat({ prompt: 'Who is Diego?' });
+		expect(res.status).toBe(503);
+		expect(await res.json()).toEqual({ error: 'upstream_unavailable' });
 	});
 
 	it('sends multi-turn history to OpenAI in order', async () => {

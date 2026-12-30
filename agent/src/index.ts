@@ -1,5 +1,6 @@
 import { createOpenAI, type OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
 import { streamText } from "ai";
+import { prepareContext } from "./context";
 import { buildSystemPrompt } from "./prompt";
 import { normalizeMessages, truncateMessages } from "./messages";
 import { createAnswerStream, UPSTREAM_UNAVAILABLE, type AnswerStream } from "./stream";
@@ -56,13 +57,21 @@ export default {
       }));
     }
 
-    const contextKey = env.CONTEXT_KEY ?? "diego-giorgini-y4tfirbg/latest/extraction.md";
-    const obj = await env.R2.get(contextKey);
-    const contextText = obj ? await obj.text() : "(no context found)";
-    const contextVersion = obj?.version ?? obj?.etag ?? null;
+    const contextKey = env.CONTEXT_KEY ?? "diego-giorgini-y4tfirbg/latest/extraction.json";
     const envSnippetLength = Number(env.CONTEXT_SNIPPET_LENGTH);
     const contextSnippetLength = Number.isFinite(envSnippetLength) && envSnippetLength > 0 ? envSnippetLength : 500000;
-    const contextSnippet = contextText.slice(0, contextSnippetLength);
+    let contextSnippet: string;
+    let contextVersion: string | null;
+    try {
+      const obj = await env.R2.get(contextKey);
+      if (!obj) throw new Error("Missing bio");
+      contextSnippet = prepareContext(contextKey, await obj.text(), contextSnippetLength);
+      contextVersion = obj.version ?? obj.etag ?? null;
+    } catch {
+      // Parse errors may contain source text. Keep it out of logs and responses.
+      console.error("Could not load bio", contextKey);
+      return cors(Response.json({ error: UPSTREAM_UNAVAILABLE }, { status: 503 }));
+    }
     const personName = env.PERSON_NAME ?? "Diego Giorgini";
     const systemPrompt = buildSystemPrompt(personName, contextSnippet);
 
