@@ -349,7 +349,9 @@ const ChatView = () => {
   const talking = messages.length > 0;
 
   return (
-    <main className="relative h-[100dvh] overflow-hidden">
+    // Not overflow-hidden: on iOS the page ends above Safari's toolbar while the sky goes on
+    // behind it, and the message box's shadow has to go on with it.
+    <main className="relative h-[100dvh]">
       <AppBackdrop />
 
       <div
