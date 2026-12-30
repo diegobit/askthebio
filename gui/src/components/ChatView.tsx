@@ -58,8 +58,8 @@ const firstName = appConfig.personaFirstName;
 /** Sent exactly as written, so each one must be something the bio answers well. */
 const STARTERS = [
   `What is ${firstName} working on?`,
-  `How did ${firstName} get into AI?`,
-  `Which games does ${firstName} love?`,
+  "Best blog post",
+  "What is Rivolo?",
   "Tell me something unexpected",
 ];
 

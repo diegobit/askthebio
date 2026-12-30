@@ -418,7 +418,7 @@ describe("ChatView", () => {
     vi.mocked(fetch).mockResolvedValueOnce(sseResponse(['data: {"text":"Hello"}\n\n', "data: [DONE]\n\n"]));
 
     render(<ChatView />);
-    const question = `How did ${appConfig.personaFirstName} get into AI?`;
+    const question = `What is ${appConfig.personaFirstName} working on?`;
     fireEvent.click(screen.getByRole("button", { name: question }));
 
     await waitFor(() => expect(screen.getByTestId("chat-response")).toHaveTextContent(/^Hello$/));
