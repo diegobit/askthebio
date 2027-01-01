@@ -11,6 +11,7 @@ import re
 from browser_use import Agent, Browser, ChatGoogle
 from loguru import logger
 
+from recrawl.render import append_site_markdown, format_markdown_facts
 from src.models import Link, UserInput, Text, Doc
 from src.customizations import BaseCustomization, CodeRepo, GitHub, Linkedin, Website, X, HuggingFace
 
@@ -58,53 +59,6 @@ def customization_for_link(link: Link) -> BaseCustomization:
 
 def cutoff_now() -> str:
     return datetime.isoformat(datetime.now())
-
-
-def format_markdown_facts(data, indent: int = 0) -> list[str]:
-    lines = []
-    sp = "  " * indent
-    if isinstance(data, dict):
-        for k, v in data.items():
-            if v is None or v == "" or v == [] or v == {}:
-                continue
-            if isinstance(v, (dict, list)):
-                lines.append(f"{sp}- **{k}**:")
-                lines.extend(format_markdown_facts(v, indent + 1))
-            else:
-                lines.append(f"{sp}- **{k}**: {v}")
-    elif isinstance(data, list):
-        for item in data:
-            if item is None or item == "" or item == [] or item == {}:
-                continue
-            if isinstance(item, dict):
-                first = True
-                for ik, iv in item.items():
-                    if iv is None or iv == "" or iv == [] or iv == {}:
-                        continue
-                    if first:
-                        lines.append(f"{sp}- **{ik}**: {iv}")
-                        first = False
-                    else:
-                        if isinstance(iv, (dict, list)):
-                            lines.append(f"{sp}  - **{ik}**:")
-                            lines.extend(format_markdown_facts(iv, indent + 2))
-                        else:
-                            lines.append(f"{sp}  - **{ik}**: {iv}")
-            elif isinstance(item, list):
-                lines.extend(format_markdown_facts(item, indent + 1))
-            else:
-                lines.append(f"{sp}- {item}")
-    return lines
-
-
-def append_site_markdown(md: str, name: str, payload: dict) -> str:
-    md += f"## {name}\n"
-    lines = format_markdown_facts(payload)
-    if lines:
-        md += "\n".join(lines) + "\n\n"
-    else:
-        md += "\n"
-    return md
 
 
 def merge_site_result(results: dict, name: str, payload: dict) -> dict:
@@ -157,6 +111,9 @@ async def crawl_user(
 
     async def run_agent_w_builder(builder: BaseCustomization):
         slot = await available_slots.get()
+        builder.out_path = os.path.join(out_path, builder.name)
+        from pathlib import Path
+        Path(builder.out_path, "logs").mkdir(parents=True, exist_ok=True)
         chrome_tmp_dir = f"/tmp/askthebio-profiles/browser-use-user-data-dir-{slot}"
         chrome_tmp_dirs.append(chrome_tmp_dir)
         br = None

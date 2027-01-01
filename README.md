@@ -30,4 +30,4 @@ The static website with multi-turn chat and privacy disclosure. Deployed as Clou
 |---|---|---|
 | **agent** | Cloudflare Worker (`askthebio-agent`) | `cd agent && pnpm deploy` |
 | **gui** | Cloudflare Pages (`askthebio-gui`) | `cd gui && VITE_API_BASE_URL=https://askthebio-agent.diegobit.com pnpm build && wrangler pages deploy dist` |
-| **data** | Cloudflare R2 (`askthebio-data`) | `bash crawl/scripts/stage_r2.sh` (see `agent/README.md`) |
+| **data** | Cloudflare R2 (`askthebio-data`) | `cd crawl && uv run recrawl` (see `agent/README.md`) |

@@ -44,7 +44,7 @@ class Website(BaseCustomization):
 
 # Result classes
 class PageChunk(BaseModel):
-    title_or_tag: str = Field("one/two word description of the chunk")
+    title_or_tag: str = Field(description="one/two word description of the chunk")
     snippet: str
 
 class Page(BaseModel):

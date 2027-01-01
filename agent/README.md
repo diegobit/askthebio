@@ -57,8 +57,8 @@ Deployed configuration (in `wrangler.toml`):
 - A missing, invalid, empty or oversized JSON bio returns HTTP 503 before inference.
   The character limit applies after compaction. To switch back to Markdown, set
   `CONTEXT_KEY` to the corresponding `extraction.md` path and redeploy.
-- To stage and sync local crawl output to R2:
+- To compare the public sources with R2 without writing:
   ```bash
-  bash crawl/scripts/stage_r2.sh
+  cd crawl && uv run recrawl
   ```
-  See `crawl/README.md` for details on rclone setup and backup structure.
+  See `crawl/README.md` for the reviewed publication workflow.
